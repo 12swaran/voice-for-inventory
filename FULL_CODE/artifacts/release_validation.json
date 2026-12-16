@@ -1,0 +1,34 @@
+{
+  "mode": "full",
+  "checks": {
+    "integration": {
+      "passed": true,
+      "seconds": 36.004
+    },
+    "offline": {
+      "passed": true,
+      "seconds": 18.741
+    },
+    "leakage": {
+      "passed": true,
+      "seconds": 38.812
+    },
+    "reproducibility": {
+      "passed": true,
+      "seconds": 9.625
+    },
+    "official_evaluator": {
+      "passed": true,
+      "seconds": 0.834
+    }
+  },
+  "submission_sha256": {
+    "R5_emerging_flags.csv": "e29a4d1a64e7cd681fcea69522e4a6921b5e0a47d93a47bb8275953968c8b5e3",
+    "R5_predictions.csv": "e6c5db99fba15dcff17904e45b368cb486edc3b0bbd421e33a207312bceff9c8",
+    "detector_cmd.txt": "32d145bbb821b600e23eb147adc0134327c359b816cc6e53700b01a8f39b02a1"
+  },
+  "reports": {
+    "html": 130,
+    "pdf": 130
+  }
+}

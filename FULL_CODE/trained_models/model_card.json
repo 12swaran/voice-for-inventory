@@ -1,0 +1,74 @@
+{
+  "engine_version": "1.1.0",
+  "n_train": 3000,
+  "train_seconds": 22.61,
+  "train_weeks": [
+    1,
+    13
+  ],
+  "label_file": "feedback_labels_train.csv",
+  "label_sha256": "4fee369de8ec54af837ade3e493b9c59660f99f5d9ad0de221ce065cd338ef14",
+  "label_counts": {
+    "issue_types": 33,
+    "severity_low": 1696,
+    "severity_medium": 743,
+    "severity_high": 520,
+    "severity_critical": 41,
+    "actionable_1": 1776
+  },
+  "n_features": 45220,
+  "config": {
+    "features": {
+      "word": true,
+      "char": true,
+      "emb": false,
+      "meta": true,
+      "w_meta": 0.5
+    },
+    "issue": {
+      "model": "svm",
+      "C": 3.0,
+      "class_weight": "balanced"
+    },
+    "severity": {
+      "strategy": "direct",
+      "model": "svm",
+      "C": 3.0,
+      "class_weight": "balanced",
+      "high_bias": 0.2
+    },
+    "actionable": {
+      "strategy": "decomposed",
+      "model": "svm",
+      "C": 3.0,
+      "class_weight": null
+    },
+    "policy": [
+      "severity_floor",
+      "non_issue",
+      "store_routing",
+      "critical_harm",
+      "critical_harm_ext"
+    ],
+    "calibrate": false
+  },
+  "review_margin": 0.539,
+  "trained_at": "2026-12-16 20:21:06",
+  "python": "3.12.13",
+  "sklearn": "1.10.0",
+  "numpy": "2.5.5",
+  "pandas": "3.1.2",
+  "model_file": "vos_tfidf_v1.joblib",
+  "model_sha256": "53e7338707130e00bc5f8fdcb10e0795917e27ec674c09afad7bc3982b6e11e9",
+  "model_size_mb": 6.97,
+  "components": {
+    "word_tfidf_vectorizer.joblib": 0.238,
+    "char_tfidf_vectorizer.joblib": 0.174,
+    "issue_type_svm.joblib": 5.493,
+    "severity_svm.joblib": 0.868,
+    "actionable_specificity_svm.joblib": 0.185,
+    "asset_store_master.csv": 0.006,
+    "asset_week_calendar.csv": 0.001,
+    "asset_taxonomy.csv": 0.007
+  }
+}

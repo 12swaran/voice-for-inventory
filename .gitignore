@@ -1,0 +1,40 @@
+# Official datasets, handover archives, and downloaded models (excluded from competition ZIP)
+data/
+original/
+research/
+models/
+work/
+
+# Environments, caches, and OS metadata
+.env
+.env.*
+.venv/
+venv/
+node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.DS_Store
+Thumbs.db
+
+# Generated archives, logs, and local SQLite / review state
+*.zip
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+FULL_CODE/local_state/
+FULL_CODE/docs/PACKAGE_MANIFEST.json
+
+# Large generated analytical tables containing full feedback text/IDs
+FULL_CODE/artifacts/feedback_enriched.csv
+FULL_CODE/artifacts/predictions_detailed.csv
+
+/PROJECT_STATUS.md
+
+/data

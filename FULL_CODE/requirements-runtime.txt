@@ -1,0 +1,12 @@
+# Runtime: the selected TF-IDF engine + detector. CPU only, runs offline.
+# Tested with Python 3.12.13 on Windows 11 (x86-64), 16 GB RAM, no GPU.
+numpy>=2.0               # tested 2.5.5
+pandas>=2.2              # tested 3.1.2
+scikit-learn==1.10.0     # PINNED: the committed .joblib model is pickled with this exact version
+scipy>=1.13              # tested 1.18.1
+joblib>=1.4              # tested 1.6.0
+rapidfuzz>=3.0           # tested 3.14.7; conservative fuzzy store-locality matching
+psutil>=5.9              # tested 7.2.2; optional, only for RAM reporting
+
+# Nothing else is needed for classification. The Hugging Face / ONNX packages for the evaluated (not selected) hybrid
+# approach are in requirements-experiments.txt.

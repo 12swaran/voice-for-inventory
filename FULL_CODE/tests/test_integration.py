@@ -1,0 +1,49 @@
+import sys
+from pathlib import Path
+import pandas as pd
+import pytest
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from voice.backend import validate,summary
+from emerging.data import load_refs
+from vos_classifier.stores import StoreResolver
+ROOT=Path(__file__).resolve().parents[2]
+
+def test_schema_and_duplicates():
+    fb=pd.read_csv(ROOT/'data/feedback.csv');refs=load_refs(ROOT/'data')
+    assert validate(fb,refs)['rows']==39769
+    with pytest.raises(ValueError):validate(pd.concat([fb,fb.head(1)]),refs)
+    with pytest.raises(ValueError):validate(fb.drop(columns='text'),refs)
+
+def test_store_evidence():
+    refs=load_refs(ROOT/'data');res=StoreResolver(refs['store_master']);r=refs['store_master'].iloc[0]
+    assert res.resolve_one(r.store_id,'').evidence_ok
+    assert res.resolve_one(None,r.locality).evidence_ok
+    assert not res.resolve_one(None,'unknown place').evidence_ok
+
+def test_outputs_and_aggregation():
+    m=pd.read_csv(ROOT/'FULL_CODE/artifacts/feedback_enriched.csv',parse_dates=['week_start'])
+    p=pd.read_csv(ROOT/'submission/R5_predictions.csv');f=pd.read_csv(ROOT/'submission/R5_emerging_flags.csv')
+    assert len(p)==len(m)==39769 and not p.feedback_id.duplicated().any()
+    assert p.severity.isin(['low','medium','high','critical']).all()
+    assert p.actionable.isin([0,1]).all()
+    assert m.owner_function.notna().all()
+    assert not f.duplicated(['as_of_week_start','store_id','issue_type_id']).any()
+    assert f.groupby('as_of_week_start').size().max()<=3
+    week=m.week_start.max();s=summary(m,week)
+    assert s.complaints.sum()==m[m.week_start.eq(week)].is_operational.sum()
+    assert len(list((ROOT/'FULL_CODE/artifacts/reports').glob('*.html')))==130
+
+def test_dashboard_pages():
+    from streamlit.testing.v1 import AppTest
+    app=AppTest.from_file(str(ROOT/'FULL_CODE/app.py')).run(timeout=30)
+    assert not app.exception
+    for page in ['Emerging intelligence','Regional intelligence','Store intelligence','Department action centre','Needs Review','Feedback explorer','Evaluation & transparency']:
+        app.sidebar.radio[0].set_value(page).run(timeout=30)
+        assert not app.exception, str(app.exception)
+
+def test_policy_floors_and_missing_history():
+    m=pd.read_csv(ROOT/'FULL_CODE/artifacts/feedback_enriched.csv',parse_dates=['week_start'])
+    rank={'low':1,'medium':2,'high':3,'critical':4}
+    assert (m.severity.map(rank)>=m.policy_floor.map(rank)).all()
+    first=summary(m,m.week_start.min())
+    assert first.trend_pp.isna().all()

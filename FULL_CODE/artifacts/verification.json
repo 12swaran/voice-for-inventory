@@ -1,0 +1,19 @@
+{
+  "classifier_handover_exact_match": true,
+  "detector_handover_exact_match": true,
+  "weekly_output_matches_submission": true,
+  "offline_run": {
+    "monday": "2026-05-11",
+    "rows_used": 10233,
+    "classifier": "committed_model",
+    "read_s": 0.022,
+    "model_load_s": 0.578,
+    "classify_s": 3.377,
+    "enrich_s": 0.024,
+    "aggregate_s": 0.027,
+    "detect_s": 0.003,
+    "evidence_s": 0.199,
+    "total_s": 4.234
+  },
+  "changed_ids_shifted_dates_shuffled_rows": true
+}

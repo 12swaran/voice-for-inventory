@@ -1,0 +1,14 @@
+# Experiments only: reproduces the Hugging Face (Indic-E5) comparison shown to the judges.
+# NOT needed by the selected engine, detect.py or make_submission.py.
+-r requirements-runtime.txt
+onnxruntime>=1.18          # tested 1.32.0, CPU build; INT8 / FP32 ONNX inference
+tokenizers>=0.19           # tested 0.23.3
+huggingface_hub>=0.23      # tested 2.7.0; one-time model download, then HF_HUB_OFFLINE=1
+# Optional PyTorch reference backend (benchmark only):
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu     (tested 2.15.0+cpu)
+#   pip install "sentence-transformers>=5" transformers                     (tested 6.3.0 / 5.27.1)
+#
+# Model: cidcodes/indic-e5-small @ ffd733c5a6bf7176ac423d683da51a1fae3462a8 (MIT), downloaded once to models/indic-e5-small/
+
+# Detector experiments only (charts in FULL_CODE/experiments/detector/28_charts.py); not needed by detect.py:
+matplotlib>=3.8           # tested 3.11.2
