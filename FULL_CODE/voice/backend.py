@@ -745,12 +745,14 @@ def build(
             'signals': ', '.join(p['det'] for p, s in zip(FINAL_CONFIG['parts'], parts) if s[r.s, r.i, r.w] >= 1),
             'store_name': cube.store_names[r.s],
         })
-    detailed = pd.concat([flags, pd.DataFrame(details)], axis=1)
+    detail_cols = ['expected', 'observed', 'ranking_score', 'signals', 'store_name']
+    detailed = pd.concat([flags, pd.DataFrame(details, columns=detail_cols)], axis=1)
 
     pred.to_csv(out_dir / 'predictions_detailed.csv', index=False)
     master.to_csv(out_dir / 'feedback_enriched.csv', index=False)
     detailed.to_csv(out_dir / 'alerts_detailed.csv', index=False)
     check.to_csv(out_dir / 'evidence_validation.csv', index=False)
+    refs['taxonomy'].to_csv(out_dir / 'taxonomy.csv', index=False)
 
     if write_submission:
         sub = Path(submission_dir) if submission_dir is not None else out_dir.parent.parent / 'submission'

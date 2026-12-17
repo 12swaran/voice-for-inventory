@@ -13,10 +13,10 @@ Public entry points:
 __version__ = "1.1.0"
 
 
-def classify_feedback(feedback, data_dir=None, model_path=None):
+def classify_feedback(feedback, data_dir=None, model_path=None, taxonomy=None):
     from .pipeline import DEFAULT_MODEL_PATH
     from .pipeline import classify_feedback as _cf
-    return _cf(feedback, data_dir, model_path or DEFAULT_MODEL_PATH)
+    return _cf(feedback, data_dir, model_path or DEFAULT_MODEL_PATH, taxonomy=taxonomy)
 
 
 def load_engine(path=None):

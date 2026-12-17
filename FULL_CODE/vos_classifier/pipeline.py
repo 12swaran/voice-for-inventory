@@ -45,6 +45,7 @@ import pandas as pd
 from .features import add_basic_columns
 from .langid import detect_language
 from .model import VoSClassifier
+from .policy import validate_taxonomy
 from .stores import StoreResolver
 
 ENGINE_VERSION = "1.1.0"
@@ -97,9 +98,12 @@ def _sha256(path: Path) -> str:
 
 
 def _read_assets(data_dir: Path) -> dict:
-    return {"store_master": pd.read_csv(data_dir / "store_master.csv"),
-            "week_calendar": pd.read_csv(data_dir / "week_calendar.csv"),
-            "taxonomy": pd.read_csv(data_dir / "issue_taxonomy.csv")}
+    d = Path(data_dir)
+    return {
+        "store_master": pd.read_csv(d / "store_master.csv", dtype={"store_id": str}),
+        "week_calendar": pd.read_csv(d / "week_calendar.csv"),
+        "taxonomy": pd.read_csv(d / "issue_taxonomy.csv"),
+    }
 
 
 class ClassifierPipeline:
@@ -187,15 +191,27 @@ class ClassifierPipeline:
         return pipe
 
     # ------------------------------------------------------------------------------------------------ inference
-    def classify(self, fb, data_dir: str | Path | None = None, review_margin: float | None = None) -> pd.DataFrame:
+    def classify(
+        self,
+        fb,
+        data_dir: str | Path | None = None,
+        review_margin: float | None = None,
+        taxonomy: pd.DataFrame | None = None,
+    ) -> pd.DataFrame:
         """Classify new or existing feedback without retraining. `fb`: DataFrame (needs `text`), list of texts or a text."""
         fb = self._coerce_input(fb)
         assets = self._assets_for(data_dir)
+        expected_ids = getattr(getattr(self.clf, "m_issue", None), "classes_", None)
+        raw_tax = taxonomy if taxonomy is not None else assets.get("taxonomy")
+        tax = validate_taxonomy(
+            raw_tax,
+            expected_issue_ids=expected_ids,
+            required_cols={"owner_function"},
+        )
         df = self._prepare(fb, assets)
-        pred = self.clf.predict(df, self._emb(df))
-        tax = assets["taxonomy"]
-        owner = dict(zip(tax.issue_type_id, tax.owner_function))
-        name = dict(zip(tax.issue_type_id, tax.issue_type)) if "issue_type" in tax.columns else {}
+        pred = self.clf.predict(df, self._emb(df), taxonomy=tax)
+        owner = dict(zip(tax["issue_type_id"], tax["owner_function"]))
+        name = dict(zip(tax["issue_type_id"], tax["issue_type"])) if "issue_type" in tax.columns else {}
         thr = self.meta.get("review_margin", REVIEW_MARGIN) if review_margin is None else review_margin
         return pd.DataFrame({
             "feedback_id": df.feedback_id.values,
@@ -289,6 +305,11 @@ def load_engine(path: str | Path = DEFAULT_MODEL_PATH) -> ClassifierPipeline:
     return _ENGINE_CACHE[key]
 
 
-def classify_feedback(feedback, data_dir: str | Path | None = None, model_path: str | Path = DEFAULT_MODEL_PATH) -> pd.DataFrame:
+def classify_feedback(
+    feedback,
+    data_dir: str | Path | None = None,
+    model_path: str | Path = DEFAULT_MODEL_PATH,
+    taxonomy: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Classify new feedback with the committed model: no retraining, no network."""
-    return load_engine(model_path).classify(feedback, data_dir)
+    return load_engine(model_path).classify(feedback, data_dir, taxonomy=taxonomy)

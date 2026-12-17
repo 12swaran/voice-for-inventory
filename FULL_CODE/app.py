@@ -5,6 +5,7 @@ Run from the project root:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -20,12 +21,21 @@ if str(BASE) not in sys.path:
 
 from voice.actions import STEPS
 from voice.backend import aggregate, summary
+from voice.datasets import (
+    REQUIRED_FILES,
+    extract_dataset_zip,
+    original_artifacts_dir,
+    process_dataset,
+    resolve_original_data_dir,
+    validate_dataset_dir,
+)
 from voice.workflow import (
     SEVERITIES,
     STATUS_LABELS,
     WORKFLOW_STATUSES,
     alert_item_key,
     attach_local_state,
+    dataset_db_path,
     delete_human_correction,
     feedback_item_key,
     get_audit_log,
@@ -38,6 +48,103 @@ from voice.workflow import (
 )
 
 ART = BASE / "artifacts"
+
+_CACHE_TOKEN_FILES = (
+    "feedback_enriched.csv",
+    "alerts_detailed.csv",
+    "taxonomy.csv",
+    "build_audit.json",
+    "dataset_meta.json",
+)
+_WIDGET_PREFIXES_TO_CLEAR = (
+    "exec_ev_",
+    "em_ev_",
+    "em_drill_",
+    "reg_crit_",
+    "store_ev_",
+    "act_",
+    "rev_",
+    "exp_",
+    "dl_",
+)
+_WIDGET_KEYS_TO_CLEAR = (
+    "reg_brief_picker",
+    "store_select",
+    "exec_drill_issue",
+    "em_select_alert",
+)
+
+
+def _default_dataset_state() -> dict[str, object]:
+    """Default session-state values pointing to the built-in original dataset."""
+    return {
+        "vos_dataset_key": "original",
+        "vos_dataset_name": "Original competition dataset",
+        "vos_artifacts_dir": str(original_artifacts_dir()),
+        "vos_source_dir": str(resolve_original_data_dir()),
+        "vos_build_seconds": None,
+        "vos_dataset_hash": "",
+    }
+
+
+def _init_dataset_state() -> None:
+    """Ensure active-dataset session state keys are initialized."""
+    defaults = _default_dataset_state()
+    for key, val in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = val
+    if not st.session_state.get("vos_artifacts_dir"):
+        st.session_state["vos_artifacts_dir"] = defaults["vos_artifacts_dir"]
+    if not st.session_state.get("vos_dataset_key"):
+        st.session_state["vos_dataset_key"] = defaults["vos_dataset_key"]
+    if not st.session_state.get("vos_dataset_name"):
+        st.session_state["vos_dataset_name"] = defaults["vos_dataset_name"]
+
+
+def active_artifacts_dir() -> Path:
+    """Return the currently active artifacts directory from session state (defaults to ART)."""
+    raw = st.session_state.get("vos_artifacts_dir")
+    if raw:
+        return Path(str(raw))
+    return original_artifacts_dir()
+
+
+def active_db_path() -> Path | None:
+    """Return the dataset-scoped workflow SQLite DB path for the active dataset."""
+    return dataset_db_path(st.session_state.get("vos_dataset_key"))
+
+
+def _artifacts_cache_token(art_dir: Path) -> str:
+    """Build a cache-busting token from resolved path and artifact file mtimes/sizes."""
+    resolved = Path(art_dir).resolve()
+    parts = [str(resolved)]
+    for name in _CACHE_TOKEN_FILES:
+        p = resolved / name
+        if p.is_file():
+            stat = p.stat()
+            parts.append(f"{name}:{stat.st_mtime_ns}:{stat.st_size}")
+        else:
+            parts.append(f"{name}:missing")
+    return "|".join(parts)
+
+
+def _clear_dataset_widget_state(*, reset_manager_inputs: bool = False) -> None:
+    """Clear dataset-dependent widget selections so stale choices do not break reruns."""
+    for key in list(st.session_state.keys()):
+        if key in _WIDGET_KEYS_TO_CLEAR or key.startswith(_WIDGET_PREFIXES_TO_CLEAR):
+            st.session_state.pop(key, None)
+    if reset_manager_inputs:
+        for key in ("dm_dataset_source", "dm_local_dir", "dm_dataset_name", "dm_zip_uploader", "vos_zip_cache"):
+            st.session_state.pop(key, None)
+
+
+def _reset_to_original_dataset() -> None:
+    """Restore session state to the built-in original competition dataset and rerun."""
+    for key, val in _default_dataset_state().items():
+        st.session_state[key] = val
+    st.session_state.pop("vos_dm_validation_cache", None)
+    _clear_dataset_widget_state(reset_manager_inputs=True)
+    st.rerun()
 
 PAGES = [
     "Executive overview",
@@ -158,7 +265,16 @@ def _recommended_action_text(issue_type_id: str, owner_function: str) -> str:
     return f"{owner_function}: {step}. Assign an owner and record the outcome."
 
 
-def _load_taxonomy_df() -> pd.DataFrame:
+def _load_taxonomy_df(artifacts_dir: str | Path = ART) -> pd.DataFrame:
+    """Load taxonomy.csv from artifacts_dir; only fall back to defaults for original ART."""
+    art_dir = Path(artifacts_dir)
+    tax_path = art_dir / "taxonomy.csv"
+    if tax_path.is_file():
+        return pd.read_csv(tax_path)
+    if art_dir.resolve() != ART.resolve():
+        raise FileNotFoundError(
+            f"Missing taxonomy.csv in alternative artifacts directory: {art_dir}"
+        )
     candidates = [
         BASE / "trained_models" / "components" / "asset_taxonomy.csv",
         BASE.parent / "data" / "issue_taxonomy.csv",
@@ -231,15 +347,20 @@ def _compute_escalation_reasons(df: pd.DataFrame) -> pd.Series:
 
 
 @st.cache_data(show_spinner="Loading Voice of Store analytical artifacts...")
-def load_artifacts() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Load enriched feedback, emerging alerts, and taxonomy metadata."""
+def load_artifacts(
+    artifacts_dir: str | Path = ART,
+    cache_token: str = "",
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Load enriched feedback, emerging alerts, and taxonomy metadata from artifacts_dir."""
+    _ = cache_token
+    art_dir = Path(artifacts_dir)
     m = pd.read_csv(
-        ART / "feedback_enriched.csv",
+        art_dir / "feedback_enriched.csv",
         parse_dates=["created_at", "week_start", "week_end"],
         low_memory=False,
     )
-    alerts = pd.read_csv(ART / "alerts_detailed.csv")
-    tax = _load_taxonomy_df()
+    alerts = pd.read_csv(art_dir / "alerts_detailed.csv")
+    tax = _load_taxonomy_df(art_dir)
 
     # Taxonomy lookup maps (description & policy_reason)
     tax_desc = dict(zip(tax["issue_type_id"], tax["description"].fillna(""))) if "description" in tax else {}
@@ -449,6 +570,8 @@ def _render_filter_panel(
 ) -> pd.DataFrame:
     """Render complete, responsive filter controls and return the filtered DataFrame."""
     base_source = df
+    week_start_d = pd.Timestamp(week).date()
+    week_end_d = (pd.Timestamp(week) + pd.Timedelta(days=6)).date()
     if allow_multi_week_scope and full_df is not None:
         c_scope, c_dates = st.columns([1.2, 2.0])
         scope_mode = c_scope.radio(
@@ -457,31 +580,33 @@ def _render_filter_panel(
             horizontal=True,
             key=f"{key_prefix}_scope_mode",
         )
+        if not full_df.empty:
+            full_min_d = full_df["created_at"].min().date()
+            full_max_d = full_df["created_at"].max().date()
+        else:
+            full_min_d, full_max_d = week_start_d, week_end_d
+
         if scope_mode == "Custom date range":
             base_source = full_df
-            min_d = full_df["created_at"].min().date()
-            max_d = full_df["created_at"].max().date()
-            default_range = (min_d, max_d)
+            default_range = (full_min_d, full_max_d)
         else:
-            min_d = pd.Timestamp(week).date()
-            max_d = (pd.Timestamp(week) + pd.Timedelta(days=6)).date()
-            default_range = (min_d, max_d)
+            default_range = (week_start_d, week_end_d)
 
+        min_bound = min(full_min_d, week_start_d)
+        max_bound = max(full_max_d, week_end_d)
         date_sel = c_dates.date_input(
             "Date range (created_at)",
             value=default_range,
-            min_value=full_df["created_at"].min().date(),
-            max_value=full_df["created_at"].max().date(),
+            min_value=min_bound,
+            max_value=max_bound,
             key=f"{key_prefix}_date_range",
         )
     else:
-        min_d = pd.Timestamp(week).date()
-        max_d = (pd.Timestamp(week) + pd.Timedelta(days=6)).date()
         date_sel = st.date_input(
             "Date range (created_at)",
-            value=(min_d, max_d),
-            min_value=min_d,
-            max_value=max_d,
+            value=(week_start_d, week_end_d),
+            min_value=week_start_d,
+            max_value=week_end_d,
             key=f"{key_prefix}_date_range",
         )
 
@@ -726,7 +851,8 @@ def render_evidence_drilldown(
         st.success(f"**Recommended action:** {row['recommended_action']}")
 
     # Show current local state overlay if present
-    wf_existing = get_workflow_status(feedback_item_key(selected_id))
+    db_path = active_db_path()
+    wf_existing = get_workflow_status(feedback_item_key(selected_id), db_path=db_path)
     has_hc = bool(row.get("has_human_correction", False))
     if wf_existing or has_hc:
         b1, b2 = st.columns(2)
@@ -779,6 +905,7 @@ def render_evidence_drilldown(
                             feedback_id=selected_id,
                             store_id=str(row["store_id_resolved"]) if pd.notna(row["store_id_resolved"]) else None,
                             issue_type_id=str(row["issue_type_id"]),
+                            db_path=db_path,
                         )
                         st.success(f"Saved workflow status '{STATUS_LABELS[new_status]}' for {selected_id}.")
                         st.rerun()
@@ -845,11 +972,12 @@ def render_evidence_drilldown(
                             corrected_store_id=corr_store,
                             correction_reason=corr_reason,
                             reviewer=reviewer,
+                            db_path=db_path,
                         )
                         st.success(f"Recorded separate human annotation for {selected_id}. Official prediction preserved.")
                         st.rerun()
                     if clear_hc:
-                        delete_human_correction(selected_id, reviewer=reviewer)
+                        delete_human_correction(selected_id, reviewer=reviewer, db_path=db_path)
                         st.info(f"Cleared human annotation for {selected_id}.")
                         st.rerun()
 
@@ -1083,7 +1211,8 @@ def page_emerging(
         st.info("No emerging alerts have occurred on or before this reporting week in the selected scope.")
         return
 
-    wf_alerts = get_workflow_statuses(item_type="alert")
+    db_path = active_db_path()
+    wf_alerts = get_workflow_statuses(item_type="alert", db_path=db_path)
     wf_map = dict(zip(wf_alerts["item_key"], wf_alerts["status"])) if not wf_alerts.empty else {}
 
     hist_table = causal_scoped.copy()
@@ -1188,7 +1317,7 @@ def page_emerging(
 
     # Alert Workflow Triage Form
     ak = sel_alert["alert_key"]
-    cur_wf = get_workflow_status(ak)
+    cur_wf = get_workflow_status(ak, db_path=db_path)
     with st.form(f"alert_wf_{ak}"):
         st.markdown("**Alert Workflow Status** *(persisted separately in local_state)*")
         c1, c2, c3 = st.columns([1, 1, 1.5])
@@ -1208,6 +1337,7 @@ def page_emerging(
                 as_of_week_start=sel_alert["as_of_week_start"],
                 store_id=sel_alert["store_id"],
                 issue_type_id=sel_alert["issue_type_id"],
+                db_path=db_path,
             )
             st.success(f"Saved alert workflow status '{STATUS_LABELS[a_status]}'.")
             st.rerun()
@@ -1218,46 +1348,56 @@ def page_emerging(
 # ==============================================================================
 def page_regional(m: pd.DataFrame, scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, week: pd.Timestamp, region: str, tax: pd.DataFrame) -> None:
     week_str = pd.Timestamp(week).strftime("%Y-%m-%d")
+    active_art = active_artifacts_dir()
+    ds_key = str(st.session_state.get("vos_dataset_key", "original"))
 
     # Printable report HTML & PDF downloads
     st.subheader("Weekly one-page regional brief (HTML & PDF)")
-    brief_region = region
+    brief_region: str | None = region
     if region == "All regions":
         reg_choices = sorted(m["region"].dropna().unique().tolist())
-        brief_region = st.selectbox(
-            "Select a region to download or preview its printable brief (sidebar is currently 'All regions')",
-            reg_choices,
-            key="reg_brief_picker",
-        )
+        if reg_choices:
+            if st.session_state.get("reg_brief_picker") not in reg_choices:
+                st.session_state["reg_brief_picker"] = reg_choices[0]
+            brief_region = st.selectbox(
+                "Select a region to download or preview its printable brief (sidebar is currently 'All regions')",
+                reg_choices,
+                key="reg_brief_picker",
+            )
+        else:
+            brief_region = None
 
-    html_path = ART / "reports" / f"{week_str}_{brief_region}.html"
-    pdf_path = ART / "reports" / f"{week_str}_{brief_region}.pdf"
-    dl_c1, dl_c2 = st.columns(2)
-    if html_path.exists():
-        dl_c1.download_button(
-            f"Download HTML brief ({brief_region})",
-            html_path.read_bytes(),
-            file_name=html_path.name,
-            mime="text/html",
-            key=f"dl_html_{week_str}_{brief_region}",
-        )
+    if brief_region is None:
+        st.info("No resolved regions available for printable briefs in this dataset.")
     else:
-        dl_c1.warning(f"HTML brief artifact not found: {html_path.name}")
+        html_path = active_art / "reports" / f"{week_str}_{brief_region}.html"
+        pdf_path = active_art / "reports" / f"{week_str}_{brief_region}.pdf"
+        dl_c1, dl_c2 = st.columns(2)
+        if html_path.exists():
+            dl_c1.download_button(
+                f"Download HTML brief ({brief_region})",
+                html_path.read_bytes(),
+                file_name=html_path.name,
+                mime="text/html",
+                key=f"dl_html_{ds_key}_{week_str}_{brief_region}",
+            )
+        else:
+            dl_c1.warning(f"HTML brief artifact not found: {html_path.name}")
 
-    if pdf_path.exists():
-        dl_c2.download_button(
-            f"Download PDF brief ({brief_region})",
-            pdf_path.read_bytes(),
-            file_name=pdf_path.name,
-            mime="application/pdf",
-            key=f"dl_pdf_{week_str}_{brief_region}",
-        )
-    else:
-        dl_c2.caption("PDF brief artifact not generated yet; open the downloaded HTML brief and use Print → Save as PDF.")
+        if pdf_path.exists():
+            dl_c2.download_button(
+                f"Download PDF brief ({brief_region})",
+                pdf_path.read_bytes(),
+                file_name=pdf_path.name,
+                mime="application/pdf",
+                key=f"dl_pdf_{ds_key}_{week_str}_{brief_region}",
+            )
+        else:
+            dl_c2.caption("PDF brief artifact not generated yet; open the downloaded HTML brief and use Print → Save as PDF.")
 
-    if html_path.exists():
-        with st.expander(f"Preview printable HTML brief · {brief_region} ({week_str})"):
-            st.iframe(html_path.read_text(encoding="utf-8"), height=460)
+        if html_path.exists():
+            with st.expander(f"Preview printable HTML brief · {brief_region} ({week_str})"):
+                st.iframe(html_path.read_text(encoding="utf-8"), height=460)
 
     render_metrics(cur, ff)
 
@@ -1367,14 +1507,19 @@ def page_store(
     )
 
     sm = scoped[scoped["store_id_resolved"].eq(sid)]
+    if sm.empty:
+        st.info("Selected store has no records in this scope.")
+        return
     s = sm.iloc[0]
     sm_week = sm[sm["week_start"].eq(week)]
     store_alerts = alerts_causal[alerts_causal["store_id"].eq(sid)] if not alerts_causal.empty else pd.DataFrame()
 
+    sqft_txt = f"{s['size_sqft']:,.0f} sq ft" if pd.notna(s.get("size_sqft")) else "N/A sq ft"
+    footfall_txt = f"{s['avg_weekly_footfall']:,.0f}" if pd.notna(s.get("avg_weekly_footfall")) else "N/A"
     st.markdown(
         f"### {s['store_name']} (`{sid}`)\n"
-        f"{s['city']} · {s['region']} · {s['format']} · {s['size_sqft']:,.0f} sq ft · "
-        f"Estimated weekly footfall: {s['avg_weekly_footfall']:,.0f}"
+        f"{s['city']} · {s['region']} · {s['format']} · {sqft_txt} · "
+        f"Estimated weekly footfall: {footfall_txt}"
     )
 
     k1, k2, k3, k4 = st.columns(4)
@@ -1474,7 +1619,12 @@ def page_store(
             st.info("No operational issues recorded for this store.")
 
     st.subheader("Store weekly top issues")
-    top_tbl = summary(sm, week, flags=alerts_causal[alerts_causal.store_id.isin(sm.store_id_resolved)])
+    store_flags = (
+        alerts_causal[alerts_causal["store_id"].isin(sm["store_id_resolved"])]
+        if not alerts_causal.empty
+        else alerts_causal
+    )
+    top_tbl = summary(sm, week, flags=store_flags)
     if not top_tbl.empty:
         disp = top_tbl.drop(columns=["quotes"]).copy()
         disp["severity"] = disp["severity"].map(SEVERITY_LABELS).fillna(disp["severity"])
@@ -1562,6 +1712,8 @@ def page_action_centre(scoped: pd.DataFrame, cur: pd.DataFrame, week: pd.Timesta
                 theme=None,
                 alt="Horizontal bar chart of workflow triage statuses.",
             )
+        else:
+            st.info("No matching workflow items.")
 
     render_records_table(df, key="action_centre")
     render_evidence_drilldown(df, tax, key_prefix="act_ev", allow_workflow=True, allow_correction=False)
@@ -1735,7 +1887,9 @@ def page_explorer(scoped: pd.DataFrame, cur: pd.DataFrame, week: pd.Timestamp, t
 # ==============================================================================
 # Page 8: Evaluation & transparency
 # ==============================================================================
-def page_evaluation() -> None:
+def page_evaluation(total_rows: int | None = None) -> None:
+    active_art = active_artifacts_dir()
+    db_path = active_db_path()
     st.markdown(
         """
 **Production model:** TF-IDF word (1–2 gram) + character (2–5 gram) + metadata features with linear SVMs and deterministic policy rules. Runs 100% offline on CPU.
@@ -1760,36 +1914,271 @@ def page_evaluation() -> None:
 
 **Priority & separation of concerns:**
 - Management priority (`100 * max_severity + 10 * ((mean_severity_rank - 1) / 3) + 15 * actionable_frac + min(15, 5 * ln(1 + complaints)) + min(15, rate_pct) + min(10, max(0, trend_pp)) + min(10, 2 * affected_stores) + (10 if emerging_alerts > 0 else 0) + min(10, 2.5 * evidence_count)` — bounded at `<95` extra points above `100 * max_severity` so severity bands strictly dominate) guides dashboard triage only and never alters `H_final` ranking or competition submissions.
-- **Human corrections & workflow governance:** Optional human corrections and triage workflow statuses are persisted separately in SQLite (`FULL_CODE/local_state/workflow.db`). They **never** overwrite `submission/R5_predictions.csv`, `FULL_CODE/artifacts/feedback_enriched.csv`, or classifier training inputs.
+- **Human corrections & workflow governance:** Optional human corrections and triage workflow statuses are persisted separately in SQLite (`FULL_CODE/local_state/workflow.db` or dataset-scoped `workflow.db`). They **never** overwrite `submission/R5_predictions.csv`, `FULL_CODE/artifacts/feedback_enriched.csv`, or classifier training inputs.
         """
     )
 
+    meta_path = active_art / "dataset_meta.json"
+    audit_path = active_art / "build_audit.json"
+    ds_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+    audit_meta = json.loads(audit_path.read_text(encoding="utf-8")) if audit_path.is_file() else {}
+
+    ds_name = str(ds_meta.get("dataset_name") or st.session_state.get("vos_dataset_name", "Original competition dataset"))
+    ds_key = str(ds_meta.get("dataset_key") or st.session_state.get("vos_dataset_key", "original"))
+    ds_source = str(ds_meta.get("source_dir") or st.session_state.get("vos_source_dir", resolve_original_data_dir()))
+    ds_hash = str(ds_meta.get("dataset_hash") or st.session_state.get("vos_dataset_hash", "") or "Built-in")
+    ds_rows = ds_meta.get("rows", audit_meta.get("rows", total_rows))
+    ds_build = ds_meta.get("build_seconds")
+    if ds_build is None:
+        ds_build = st.session_state.get("vos_build_seconds")
+    if ds_build is None:
+        ds_build = audit_meta.get("build_seconds")
+
+    st.subheader("Active dataset metadata")
+    d1, d2, d3, d4 = st.columns(4)
+    d1.metric("Active dataset", ds_name)
+    d2.metric("Dataset rows", f"{int(ds_rows):,}" if ds_rows is not None else "N/A")
+    d3.metric("Dataset hash", ds_hash)
+    d4.metric("Build time", f"{float(ds_build):.2f}s" if ds_build is not None else "Pre-built")
+    st.caption(
+        f"**Dataset key:** `{ds_key}` · **Source directory:** `{ds_source}` · **Artifacts directory:** `{active_art}`"
+    )
+
     st.subheader("Local workflow & human-correction state")
-    ws = workflow_summary()
+    ws = workflow_summary(db_path=db_path)
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Workflow items tracked", ws["total_workflow_items"])
     c2.metric("Feedback triaged", ws["feedback_workflow_items"])
     c3.metric("Alerts triaged", ws["alert_workflow_items"])
     c4.metric("Separate human annotations", ws["human_corrections"])
 
-    hc_df = get_human_corrections()
+    hc_df = get_human_corrections(db_path=db_path)
     if not hc_df.empty:
         with st.expander(f"Recorded human corrections ({len(hc_df)}) — separate from official predictions"):
             st.dataframe(hc_df, hide_index=True, width="stretch")
 
-    audit_df = get_audit_log(limit=50)
+    audit_df = get_audit_log(limit=50, db_path=db_path)
     if not audit_df.empty:
         with st.expander(f"Recent local workflow audit log ({len(audit_df)} events)"):
             st.dataframe(audit_df, hide_index=True, width="stretch")
 
     st.subheader("Build, verification & evaluator artifacts")
-    available = [name for name in ["build_audit.json", "verification.json", "score.json"] if (ART / name).exists()]
+    available = [
+        name
+        for name in ["dataset_meta.json", "build_audit.json", "verification.json", "score.json"]
+        if (active_art / name).exists()
+    ]
     if available:
         tabs = st.tabs(available)
         for tab, name in zip(tabs, available):
             with tab:
-                st.json(json.loads((ART / name).read_text(encoding="utf-8")))
+                st.json(json.loads((active_art / name).read_text(encoding="utf-8")))
     st.caption("Training-label evaluator figures are in-sample diagnostics, not held-out validation or hidden-test claims.")
+
+
+def _candidate_dir_signature(data_dir: Path) -> str:
+    """Fast filesystem signature over REQUIRED_FILES to avoid stale validation caches."""
+    if not data_dir.is_dir():
+        return "missing_dir"
+    parts = [str(data_dir.resolve())]
+    for name in REQUIRED_FILES:
+        p = data_dir / name
+        if p.is_file():
+            st_stat = p.stat()
+            parts.append(f"{name}:{st_stat.st_mtime_ns}:{st_stat.st_size}")
+        else:
+            parts.append(f"{name}:missing")
+    return "|".join(parts)
+
+
+def _render_dataset_manager() -> None:
+    """Render Dataset Manager expander to validate, process, switch, and reset datasets."""
+    with st.expander("Dataset Manager — Select, Preview & Process Dataset", expanded=False):
+        active_art = active_artifacts_dir()
+        active_name = str(st.session_state.get("vos_dataset_name", "Original competition dataset"))
+        active_key = str(st.session_state.get("vos_dataset_key", "original"))
+        active_src = str(st.session_state.get("vos_source_dir", resolve_original_data_dir()))
+        active_hash = str(st.session_state.get("vos_dataset_hash", ""))
+        build_secs = st.session_state.get("vos_build_seconds")
+        build_txt = f"{float(build_secs):.2f}s" if build_secs is not None else "Pre-built artifacts"
+        hash_txt = f"`{active_hash}`" if active_hash else "built-in"
+
+        st.info(
+            f"**Active dataset:** {active_name} (`{active_key}`, hash {hash_txt}) · "
+            f"**Build time:** {build_txt}\n\n"
+            f"**Artifacts:** `{active_art}` · **Source:** `{active_src}`\n\n"
+            f"Official submission files & original dataset remain protected."
+        )
+
+        source = st.selectbox(
+            "Dataset source",
+            ["Original competition dataset", "Alternative local directory", "Upload dataset ZIP"],
+            key="dm_dataset_source",
+        )
+
+        candidate_dir: Path | None = None
+        default_ds_name = "Original competition dataset"
+        zip_error: str | None = None
+
+        if source == "Original competition dataset":
+            candidate_dir = resolve_original_data_dir()
+            default_ds_name = "Original competition dataset"
+            st.caption(f"Resolved original dataset folder: `{candidate_dir}`")
+        elif source == "Alternative local directory":
+            raw_dir = st.text_input(
+                "Local dataset directory path",
+                key="dm_local_dir",
+                placeholder="/path/to/dataset_folder",
+            ).strip()
+            if raw_dir:
+                candidate_dir = Path(raw_dir).expanduser()
+                default_ds_name = candidate_dir.name or "Alternative dataset"
+            else:
+                st.caption("Enter the path to a folder containing the 5 required dataset CSV files.")
+        else:
+            uploaded = st.file_uploader("Upload dataset ZIP", type=["zip"], key="dm_zip_uploader")
+            if uploaded is not None:
+                zip_bytes = uploaded.getvalue()
+                zip_sha = hashlib.sha256(zip_bytes).hexdigest()
+                zip_cache = st.session_state.get("vos_zip_cache")
+                if (
+                    isinstance(zip_cache, dict)
+                    and zip_cache.get("name") == uploaded.name
+                    and zip_cache.get("sha256") == zip_sha
+                    and zip_cache.get("dir")
+                    and Path(str(zip_cache["dir"])).is_dir()
+                ):
+                    candidate_dir = Path(str(zip_cache["dir"]))
+                else:
+                    try:
+                        extracted_dir = extract_dataset_zip(zip_bytes, uploaded.name)
+                        st.session_state["vos_zip_cache"] = {
+                            "name": uploaded.name,
+                            "sha256": zip_sha,
+                            "dir": str(extracted_dir),
+                        }
+                        candidate_dir = extracted_dir
+                    except Exception as exc:
+                        st.session_state.pop("vos_zip_cache", None)
+                        zip_error = f"ZIP extraction failed: {exc}"
+                if candidate_dir is not None:
+                    default_ds_name = Path(uploaded.name).stem or "Uploaded dataset"
+                    st.caption(f"Extracted ZIP folder: `{candidate_dir}`")
+
+        if zip_error:
+            st.error(zip_error)
+
+        custom_name = st.text_input(
+            "Dataset name (optional)",
+            value="",
+            placeholder=default_ds_name,
+            key="dm_dataset_name",
+        ).strip()
+        dataset_name = custom_name or default_ds_name
+
+        # Determine cached or automatic validation for candidate_dir
+        validation: dict | None = None
+        cache_sig = _candidate_dir_signature(candidate_dir) if candidate_dir is not None else ""
+        cached_val = st.session_state.get("vos_dm_validation_cache")
+        if (
+            candidate_dir is not None
+            and isinstance(cached_val, dict)
+            and cached_val.get("sig") == cache_sig
+        ):
+            validation = cached_val.get("result")
+        elif candidate_dir is not None and source != "Original competition dataset":
+            validation = validate_dataset_dir(candidate_dir)
+            st.session_state["vos_dm_validation_cache"] = {
+                "sig": cache_sig,
+                "result": validation,
+            }
+
+        b_col1, b_col2, b_col3 = st.columns(3)
+        preview_clicked = b_col1.button(
+            "Preview & validate dataset",
+            key="dm_preview_btn",
+            disabled=(candidate_dir is None),
+        )
+        if preview_clicked and candidate_dir is not None:
+            validation = validate_dataset_dir(candidate_dir)
+            st.session_state["vos_dm_validation_cache"] = {
+                "sig": _candidate_dir_signature(candidate_dir),
+                "result": validation,
+            }
+
+        can_process = candidate_dir is not None and (
+            validation["ok"]
+            if validation is not None
+            else (source == "Original competition dataset" and candidate_dir.is_dir())
+        )
+        process_clicked = b_col2.button(
+            "Process Dataset",
+            key="dm_process_btn",
+            disabled=not can_process,
+        )
+        reset_clicked = b_col3.button(
+            "Reset to original dataset",
+            key="dm_reset_btn",
+        )
+
+        if reset_clicked:
+            _reset_to_original_dataset()
+
+        if process_clicked and candidate_dir is not None:
+            progress_bar = st.progress(0.0, text="Validating and starting dataset build...")
+
+            def _on_progress(fraction: float, message: str) -> None:
+                progress_bar.progress(min(max(float(fraction), 0.0), 1.0), text=str(message))
+
+            try:
+                result = process_dataset(
+                    candidate_dir,
+                    dataset_name=dataset_name,
+                    is_original=(source == "Original competition dataset"),
+                    progress_cb=_on_progress,
+                )
+            except Exception as exc:
+                progress_bar.empty()
+                st.error(f"Dataset processing failed: {exc}")
+            else:
+                st.session_state["vos_dataset_key"] = result["dataset_key"]
+                st.session_state["vos_dataset_name"] = result["dataset_name"]
+                st.session_state["vos_artifacts_dir"] = result["artifacts_dir"]
+                st.session_state["vos_source_dir"] = result["source_dir"]
+                st.session_state["vos_build_seconds"] = result["build_seconds"]
+                st.session_state["vos_dataset_hash"] = result["dataset_hash"]
+                _clear_dataset_widget_state(reset_manager_inputs=False)
+                st.rerun()
+
+        if validation is not None:
+            if validation["ok"]:
+                st.success(f"Validation passed (`{validation['dataset_hash']}`) — ready to process.")
+            else:
+                for err in validation.get("errors", []):
+                    st.error(err)
+            for warn in validation.get("warnings", []):
+                st.warning(warn)
+
+            summary_info = validation.get("summary") or {}
+            if summary_info:
+                m1, m2, m3, m4, m5 = st.columns(5)
+                m1.metric("Preview rows", f"{int(summary_info.get('rows', 0)):,}")
+                m2.metric("Preview stores", f"{int(summary_info.get('stores', 0)):,}")
+                m3.metric("Preview weeks", f"{int(summary_info.get('weeks', 0)):,}")
+                m4.metric("Preview labels", f"{int(summary_info.get('label_rows', 0)):,}")
+                d_min = summary_info.get("date_min") or "N/A"
+                d_max = summary_info.get("date_max") or "N/A"
+                m5.metric("Preview dates", f"{d_min} → {d_max}")
+
+            files_info = validation.get("files") or []
+            if files_info:
+                st.markdown("**Required files status**")
+                st.dataframe(pd.DataFrame(files_info), hide_index=True, width="stretch")
+
+            preview_df = validation.get("preview")
+            if isinstance(preview_df, pd.DataFrame) and not preview_df.empty:
+                st.markdown("**Feedback preview (first 5 rows)**")
+                st.dataframe(preview_df, hide_index=True, width="stretch")
 
 
 # ==============================================================================
@@ -1797,6 +2186,7 @@ def page_evaluation() -> None:
 # ==============================================================================
 def main() -> None:
     st.set_page_config(page_title="Voice of Store · Saffron Retail Group", page_icon="◈", layout="wide")
+    _init_dataset_state()
     st.markdown(
         """
         <style>
@@ -2183,12 +2573,16 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    if not (ART / "feedback_enriched.csv").exists():
-        st.error("Analytical artifacts not found. Run `python FULL_CODE/build.py --data data` first.")
+    active_art = active_artifacts_dir()
+    if not (active_art / "feedback_enriched.csv").exists():
+        st.error(f"Analytical artifacts not found in `{active_art}`. Run `python FULL_CODE/build.py --data data` or reset to the original dataset.")
+        if active_art.resolve() != ART.resolve():
+            if st.button("Reset to original dataset", key="missing_art_reset_btn"):
+                _reset_to_original_dataset()
         st.stop()
 
-    m_base, alerts_all, tax = load_artifacts()
-    m = attach_local_state(m_base)
+    m_base, alerts_all, tax = load_artifacts(active_art, _artifacts_cache_token(active_art))
+    m = attach_local_state(m_base, db_path=active_db_path())
 
     st.sidebar.title("◈ Voice of Store")
     # Preserve sidebar.radio[0] as the page navigation widget for integration tests.
@@ -2226,7 +2620,7 @@ def main() -> None:
 
     week_end = pd.Timestamp(week) + pd.Timedelta(days=6)
     st.sidebar.markdown("---")
-    ws = workflow_summary()
+    ws = workflow_summary(db_path=active_db_path())
     st.sidebar.caption(
         f"**Window:** {pd.Timestamp(week):%d %b} – {week_end:%d %b %Y}\n\n"
         f"**Scoped records (week):** {len(cur):,}\n\n"
@@ -2236,10 +2630,21 @@ def main() -> None:
     if region != "All regions":
         st.sidebar.caption("Note: records with unresolved stores are excluded from regional attribution; view them under 'All regions' → Needs Review.")
 
+    st.sidebar.markdown("---")
+    active_name = str(st.session_state.get("vos_dataset_name", "Original competition dataset"))
+    active_key = str(st.session_state.get("vos_dataset_key", "original"))
+    build_secs = st.session_state.get("vos_build_seconds")
+    build_line = f"\n\n**Build time:** {float(build_secs):.2f}s" if build_secs is not None else ""
+    st.sidebar.caption(f"**Active dataset:** {active_name}{build_line}")
+    if active_key != "original" or active_art.resolve() != ART.resolve():
+        if st.sidebar.button("Reset to original dataset", key="sidebar_reset_original_btn"):
+            _reset_to_original_dataset()
+
     st.title(page)
     st.caption(
-        f"Saffron Retail Group · Week of {pd.Timestamp(week):%d %b %Y} (through {week_end:%d %b %Y}) · {region}"
+        f"Saffron Retail Group · {active_name} · Week of {pd.Timestamp(week):%d %b %Y} (through {week_end:%d %b %Y}) · {region}"
     )
+    _render_dataset_manager()
 
     if page == "Executive overview":
         page_executive(scoped, cur, ff, alerts_causal, week, region, tax)
@@ -2256,7 +2661,7 @@ def main() -> None:
     elif page == "Feedback explorer":
         page_explorer(scoped, cur, week, tax)
     else:
-        page_evaluation()
+        page_evaluation(total_rows=len(m))
 
 
 if __name__ == "__main__":

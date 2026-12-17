@@ -34,7 +34,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC, LinearSVC
 
 from .features import clean_text, metadata_matrix
-from .policy import NO_STORE_NEEDED, NON_ISSUE, SEV_ORDER, SEV_RANK, apply_policy
+from .policy import NO_STORE_NEEDED, NON_ISSUE, SEV_ORDER, SEV_RANK, apply_policy, validate_taxonomy
 
 DEFAULT_CONFIG = {
     "features": {"word": True, "char": True, "emb": False, "meta": True, "w_word": 1.0, "w_char": 1.0, "w_emb": 1.0, "w_meta": 0.5},
@@ -148,7 +148,21 @@ class VoSClassifier:
         return self
 
     # ---- prediction ----------------------------------------------------------------------------------
-    def predict(self, df: pd.DataFrame, emb: np.ndarray | None = None, rules=None) -> pd.DataFrame:
+    def predict(
+        self,
+        df: pd.DataFrame,
+        emb: np.ndarray | None = None,
+        rules=None,
+        taxonomy: pd.DataFrame | None = None,
+    ) -> pd.DataFrame:
+        expected_ids = getattr(getattr(self, "m_issue", None), "classes_", None)
+        if taxonomy is not None:
+            tax = validate_taxonomy(taxonomy, expected_issue_ids=expected_ids)
+        else:
+            if self.taxonomy is None:
+                raise ValueError("VoSClassifier has no stored taxonomy; pass taxonomy explicitly")
+            tax = self.taxonomy
+
         cfg = self.config
         X = self.fb.transform(df, emb)
         ci, si = scores(self.m_issue, X)
@@ -169,13 +183,19 @@ class VoSClassifier:
             else:
                 out["severity"] = self.m_sev.predict(X)
         else:
+            floor_map = (
+                dict(zip(tax["issue_type_id"].astype(str), tax["policy_severity_floor"].astype(str)))
+                if taxonomy is not None
+                else self.floor
+            )
             imp = self.m_impact.predict(X)
-            fl = pd.Series(issue).map(self.floor).fillna("low").to_numpy()
+            fl = pd.Series(issue).map(floor_map).fillna("low").to_numpy()
             r = np.maximum(pd.Series(imp).map(SEV_RANK).to_numpy(), pd.Series(fl).map(SEV_RANK).to_numpy())
             if self.m_crit is not None:
                 crit = self.m_crit.predict(X).astype(bool)
                 r = np.where((fl == "high") & crit, 3, r)
             r = np.where(fl == "high", np.maximum(r, 2), r)
+            r = np.where(fl == "critical", 3, r)
             out["severity"] = [SEV_ORDER[k] for k in r]
 
         ca, sa = scores(self.m_act, X)
@@ -188,7 +208,7 @@ class VoSClassifier:
         if rules:
             sk = df["store_known"].astype(bool).to_numpy() if "store_known" in df else None
             out[["issue_type_id", "severity", "actionable"]] = apply_policy(
-                out[["issue_type_id", "severity", "actionable"]], self.taxonomy, sk, df["text"], rules)[["issue_type_id", "severity", "actionable"]]
+                out[["issue_type_id", "severity", "actionable"]], tax, sk, df["text"], rules)[["issue_type_id", "severity", "actionable"]]
         return out
 
     # ---- persistence ---------------------------------------------------------------------------------

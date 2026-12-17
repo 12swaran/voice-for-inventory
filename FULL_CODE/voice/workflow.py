@@ -37,6 +37,18 @@ def resolve_db_path(db_path: str | Path | None = None) -> Path:
     return DEFAULT_DB_PATH
 
 
+def dataset_db_path(dataset_key: str | None) -> Path | None:
+    """Return a dataset-scoped SQLite path, or None to use the default/env DB."""
+    if os.environ.get("VOS_WORKFLOW_DB", "").strip():
+        return None
+    key = (dataset_key or "").strip()
+    if not key or key == "original":
+        return None
+    if "/" in key or "\\" in key or ".." in key:
+        raise ValueError(f"Invalid dataset_key: {dataset_key!r}")
+    return Path(__file__).resolve().parents[1] / "local_state" / "datasets" / key / "workflow.db"
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 

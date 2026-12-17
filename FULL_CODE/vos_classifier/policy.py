@@ -51,11 +51,71 @@ PHYSICAL_ASSAULT = re.compile(
     r"\b(?:grabbed\b|haath pakad\w*|dhakka (?:dil\w*|mar\w*|maara)\b|thalli\s?vitt\w*|adichaa?n\w*|maarl[ae]\b)", re.I)
 
 
+def validate_taxonomy(
+    taxonomy: pd.DataFrame,
+    expected_issue_ids=None,
+    require_routing_cols: bool = False,
+    *,
+    required_cols=None,
+) -> pd.DataFrame:
+    """Validate an issue taxonomy DataFrame strictly without falling back to defaults."""
+    if not isinstance(taxonomy, pd.DataFrame):
+        raise ValueError("taxonomy must be a pandas DataFrame")
+    if taxonomy.empty:
+        raise ValueError("taxonomy DataFrame must not be empty")
+
+    req = {"issue_type_id", "policy_severity_floor"}
+    if require_routing_cols:
+        req |= {"owner_function", "issue_type", "is_actionable_category"}
+    if required_cols is not None:
+        req |= set(required_cols)
+    missing_cols = sorted(req - set(taxonomy.columns))
+    if missing_cols:
+        raise ValueError(f"taxonomy is missing required column(s): {missing_cols}")
+
+    raw_ids = taxonomy["issue_type_id"]
+    if raw_ids.isna().any():
+        raise ValueError("taxonomy contains null issue_type_id")
+    tid = raw_ids.astype(str).str.strip()
+    if tid.eq("").any():
+        raise ValueError("taxonomy contains blank issue_type_id")
+    if tid.duplicated().any():
+        dups = sorted(tid[tid.duplicated()].unique().tolist())
+        raise ValueError(f"taxonomy contains duplicate issue_type_id: {dups}")
+
+    floors = taxonomy["policy_severity_floor"]
+    bad_floor_mask = ~floors.isin(SEV_ORDER)
+    if bad_floor_mask.any():
+        bad_vals = floors[bad_floor_mask].tolist()
+        raise ValueError(f"taxonomy contains invalid policy_severity_floor value(s): {bad_vals}")
+
+    out = taxonomy.copy()
+    out["issue_type_id"] = tid
+
+    if "is_actionable_category" in out.columns:
+        act_raw = out["is_actionable_category"]
+        if pd.api.types.is_bool_dtype(act_raw) or (
+            act_raw.dtype == object and any(isinstance(v, bool) for v in act_raw)
+        ):
+            raise ValueError("taxonomy is_actionable_category must contain 0 or 1, not boolean")
+        act_num = pd.to_numeric(act_raw, errors="coerce")
+        if act_num.isna().any() or not act_num.isin([0, 1]).all():
+            raise ValueError("taxonomy is_actionable_category must contain only 0 or 1")
+
+    if expected_issue_ids is not None:
+        expected = {str(x) for x in expected_issue_ids}
+        missing = sorted(expected - set(tid))
+        if missing:
+            raise ValueError(f"taxonomy is missing expected issue_type_id(s): {missing}")
+
+    return out
+
+
 def apply_policy(pred: pd.DataFrame, taxonomy: pd.DataFrame, store_known: pd.Series | np.ndarray | None = None,
                  texts: pd.Series | None = None, rules=("severity_floor", "non_issue", "store_routing")) -> pd.DataFrame:
     """pred: DataFrame with issue_type_id, severity, actionable (index-aligned with store_known / texts)."""
     out = pred.copy()
-    floor = dict(zip(taxonomy.issue_type_id, taxonomy.policy_severity_floor))
+    floor = dict(zip(taxonomy["issue_type_id"].astype(str), taxonomy["policy_severity_floor"].astype(str)))
     it = out["issue_type_id"].astype(str)
     sev_rank = out["severity"].map(SEV_RANK).fillna(0).astype(int).to_numpy()
     if "severity_floor" in rules or "payment_floor" in rules:
@@ -63,7 +123,8 @@ def apply_policy(pred: pd.DataFrame, taxonomy: pd.DataFrame, store_known: pd.Ser
         sev_rank = np.maximum(sev_rank, fr)
     if "critical_harm" in rules and texts is not None:
         # only the high-floor categories can be raised, so only those texts are scanned (same result, ~10x less regex work)
-        cand = it.isin(HIGH_FLOOR_TYPES).to_numpy()
+        high_floor_ids = {str(k) for k, fl in floor.items() if fl in ("high", "critical")}
+        cand = it.isin(high_floor_ids).to_numpy()
         harm = np.zeros(len(it), dtype=bool)
         if cand.any():
             harm[cand] = texts.astype(str)[cand].str.contains(HARM).to_numpy()
@@ -78,7 +139,16 @@ def apply_policy(pred: pd.DataFrame, taxonomy: pd.DataFrame, store_known: pd.Ser
         sev_rank = np.where(ext, SEV_RANK["critical"], sev_rank)
     act = out["actionable"].astype(int).to_numpy()
     if "non_issue" in rules:
-        ni = it.isin(NON_ISSUE).to_numpy()
+        if "is_actionable_category" in taxonomy.columns:
+            ni_ids = set(
+                taxonomy.loc[
+                    pd.to_numeric(taxonomy["is_actionable_category"], errors="coerce") == 0,
+                    "issue_type_id",
+                ].astype(str)
+            )
+        else:
+            ni_ids = NON_ISSUE
+        ni = it.isin(ni_ids).to_numpy()
         sev_rank = np.where(ni, 0, sev_rank)
         act = np.where(ni, 0, act)
     if "store_routing" in rules and store_known is not None:
@@ -92,10 +162,19 @@ def apply_policy(pred: pd.DataFrame, taxonomy: pd.DataFrame, store_known: pd.Ser
 
 def policy_violations(df: pd.DataFrame, taxonomy: pd.DataFrame, store_known=None) -> dict:
     """Count rule violations in a label/prediction table (used to validate both truth and predictions)."""
-    floor = dict(zip(taxonomy.issue_type_id, taxonomy.policy_severity_floor))
+    floor = dict(zip(taxonomy["issue_type_id"].astype(str), taxonomy["policy_severity_floor"].astype(str)))
     it = df["issue_type_id"].astype(str)
     below = (df["severity"].map(SEV_RANK) < it.map(floor).map(SEV_RANK)).sum()
-    ni_bad = (it.isin(NON_ISSUE) & ((df["actionable"].astype(int) == 1) | (df["severity"] != "low"))).sum()
+    if "is_actionable_category" in taxonomy.columns:
+        ni_ids = set(
+            taxonomy.loc[
+                pd.to_numeric(taxonomy["is_actionable_category"], errors="coerce") == 0,
+                "issue_type_id",
+            ].astype(str)
+        )
+    else:
+        ni_ids = NON_ISSUE
+    ni_bad = (it.isin(ni_ids) & ((df["actionable"].astype(int) == 1) | (df["severity"] != "low"))).sum()
     res = {"below_floor": int(below), "non_issue_actionable_or_not_low": int(ni_bad)}
     if store_known is not None:
         sk = np.asarray(store_known).astype(bool)
