@@ -1,4 +1,6 @@
-"""Deterministic one-page regional briefs in HTML and native vector PDF (with full escalation appendix)."""
+"""Weekly one-page briefs (HTML and vector PDF), one per region plus one chain-wide brief for records without a store.
+
+Every brief has a separate appendix with each escalation and each watch-list record, so one page never hides anything."""
 from __future__ import annotations
 
 import html
@@ -11,9 +13,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .actions import recommend_action
+from settings import load_settings
 
-MAX_PAGE1_ESCALATIONS = 3
+from .actions import recommend_action
+from .escalation import CHAIN_WIDE, escalation_rule, is_escalated, is_watch, precision_statement
+from .incidents import assign_incidents
+
+MAX_PAGE1_ESCALATIONS = load_settings('product')['brief']['max_page1_escalations']
 A4_WIDTH = 595.28
 A4_HEIGHT = 841.89
 PDF_MARGIN = 26.0
@@ -130,6 +136,7 @@ class _PdfDoc:
         self.title = _pdf_safe_text(title)
         self.pages: list[list[str]] = []
         self.cur: list[str] = []
+        self.file_link: tuple[float, float, float, float, str] | None = None     # on page 1: x1, y1, x2, y2, relative file
         self.new_page()
 
     def new_page(self) -> None:
@@ -167,6 +174,16 @@ class _PdfDoc:
             f'1 0 0 1 {x:.2f} {y:.2f} Tm ({safe}) Tj ET'
         )
 
+    def arrow(self, x: float, y: float, direction: str, size: float = 6.5) -> None:
+        """Vector trend arrow (Helvetica has no arrow glyphs). Red = up/worse, green = down/better, grey = flat."""
+        pts = {'up': [(0, 0), (size, 0), (size / 2, size)], 'down': [(0, size), (size, size), (size / 2, 0)],
+               'flat': [(0, 0), (0, size), (size, size / 2)]}.get(direction)
+        if pts is None:
+            return
+        r, g, b = {'up': (0.725, 0.110, 0.110), 'down': (0.06, 0.46, 0.27), 'flat': (0.40, 0.47, 0.54)}[direction]
+        path = ' '.join(f"{x + px:.2f} {y + py:.2f} {'m' if n == 0 else 'l'}" for n, (px, py) in enumerate(pts))
+        self.cur.append(f'q {r:.3f} {g:.3f} {b:.3f} rg {path} h f Q')
+
     def wrapped_text(self, x: float, y: float, s: str, max_width: float, size: float = 8.0,
                      leading: float | None = None, bold: bool = False,
                      rgb: tuple[float, float, float] = (0.08, 0.18, 0.25),
@@ -198,9 +215,14 @@ class _PdfDoc:
             cont_id = 7 + 2 * k
             stream_bytes = '\n'.join(ops).encode('latin-1', 'replace')
             comp = zlib.compress(stream_bytes, level=6)
+            annot = ''
+            if k == 0 and self.file_link:
+                x1, y1, x2, y2, target = self.file_link
+                annot = (f' /Annots [<< /Type /Annot /Subtype /Link /Rect [{x1:.2f} {y1:.2f} {x2:.2f} {y2:.2f}] /Border [0 0 0] '
+                         f'/A << /S /GoToR /F ({_pdf_escape(target)}) /D [0 /Fit] >> >>]')
             page_dict = (
                 f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {A4_WIDTH:.2f} {A4_HEIGHT:.2f}] '
-                f'/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {cont_id} 0 R >>'
+                f'/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {cont_id} 0 R{annot} >>'
             ).encode('ascii')
             cont_obj = (
                 f'<< /Length {len(comp)} /Filter /FlateDecode >>\nstream\n'.encode('ascii')
@@ -274,6 +296,34 @@ def _format_store_list(stores: list[dict[str, Any]], max_items: int | None = Non
     return '; '.join(parts)
 
 
+def trend_direction(trend_pp: float | None) -> str:
+    """'up' (worse), 'down' (better), 'flat' (inside the flat band) or 'none' (no previous week).
+
+    Judged at the displayed 0.1 pp precision, so the arrow always agrees with the number printed next to it."""
+    if trend_pp is None or pd.isna(trend_pp):
+        return 'none'
+    r = round(float(trend_pp), 1)
+    if abs(r) < load_settings('product')['trend']['flat_band_pp'] or r == 0:
+        return 'flat'
+    return 'up' if r > 0 else 'down'
+
+
+TREND_ARROWS = {'up': '↑', 'down': '↓', 'flat': '→', 'none': 'n/a'}
+TREND_WORDS = {'up': 'worse than last week', 'down': 'better than last week', 'flat': 'about the same as last week', 'none': 'no prior week'}
+
+
+def trend_rule() -> str:
+    band = load_settings('product')['trend']['flat_band_pp']
+    return (f"Trend = change in the issue's share of feedback against last week, in percentage points (pp): up = worse, "
+            f"down = better, flat = less than {band:g} pp either way.")
+
+
+def trend_text(trend_pp: float | None) -> str:
+    """Arrow plus change in the issue's share of feedback, in percentage points against the previous week."""
+    d = trend_direction(trend_pp)
+    return 'n/a (no prior week)' if d == 'none' else f'{TREND_ARROWS[d]} {trend_pp:+.1f} pp vs last week'
+
+
 def _match_week_flags(flags: pd.DataFrame | None, week_str: str, store_ids: set[str]) -> pd.DataFrame:
     if flags is None or flags.empty:
         return pd.DataFrame()
@@ -294,6 +344,25 @@ def _norm_week_series(s: pd.Series) -> pd.Series:
     return pd.to_datetime(s, errors='coerce').dt.normalize()
 
 
+def _record(r: Any) -> dict[str, Any]:
+    sname, sid = getattr(r, 'store_name', None), getattr(r, 'store_id_resolved', None)
+    return {
+        'feedback_id': str(r.feedback_id),
+        'incident_id': str(getattr(r, 'incident_id', '') or ''),
+        'created_at': pd.Timestamp(r.created_at).strftime('%Y-%m-%d %H:%M') if pd.notna(r.created_at) else '',
+        'store_label': f'{sname} ({sid})' if pd.notna(sname) and pd.notna(sid) else (str(sid) if pd.notna(sid) else 'No store named'),
+        'channel': str(getattr(r, 'channel', '')),
+        'issue_type_id': str(r.issue_type_id),
+        'issue_type': str(getattr(r, 'issue_type', r.issue_type_id)),
+        'severity': str(r.severity),
+        'actionable': int(r.actionable) if pd.notna(r.actionable) else 0,
+        'owner_function': str(getattr(r, 'owner_function', '')),
+        'text': str(r.text),
+        'recommended_action': recommend_action({'issue_type_id': r.issue_type_id, 'owner_function': getattr(r, 'owner_function', None),
+                                                'severity': r.severity}),
+    }
+
+
 def prepare_region_brief(
     master: pd.DataFrame,
     flags: pd.DataFrame | None,
@@ -306,7 +375,7 @@ def prepare_region_brief(
     _week_totals: dict[str, int] | None = None,
     _region_df: pd.DataFrame | None = None,
 ) -> dict[str, Any]:
-    """Assemble deterministic, complete data for a regional weekly brief and appendix."""
+    """Assemble deterministic, complete data for one weekly brief and its appendix. region=CHAIN_WIDE covers records without a store."""
     sev_rank = severity_rank or {'low': 1, 'medium': 2, 'high': 3, 'critical': 4}
     week_ts = pd.Timestamp(week).normalize()
     week_str = week_ts.strftime('%Y-%m-%d')
@@ -326,16 +395,26 @@ def prepare_region_brief(
         needs_review_week_total = int(pd.to_numeric(week_all['needs_review'], errors='coerce').fillna(0).sum()) if 'needs_review' in week_all else 0
         week_idx_fallback = int(week_all['week_index'].iloc[0]) if not week_all.empty and 'week_index' in week_all else 0
 
-    region_data = _region_df if _region_df is not None else master[master['region'].eq(region)]
+    brief_cfg = load_settings('product')['brief']
+    chain_wide = region == CHAIN_WIDE
+    if _region_df is not None:
+        region_data = _region_df
+    else:
+        region_data = master[master['region'].isna() if chain_wide else master['region'].eq(region)]
+    if 'incident_id' not in region_data:
+        region_data = region_data.assign(incident_id=assign_incidents(region_data))
     ws_reg = _norm_week_series(region_data['week_start'])
     two_weeks = region_data[ws_reg.isin([week_ts, prev_ts])]
     cur = two_weeks[_norm_week_series(two_weeks['week_start']).eq(week_ts)]
     region_store_ids = set(region_data['store_id_resolved'].dropna().astype(str).str.upper().unique())
-    fs = _match_week_flags(flags, week_str, region_store_ids)
+    fs = pd.DataFrame() if chain_wide else _match_week_flags(flags, week_str, region_store_ids)   # alerts always name a store
 
     if summary_fn is None:
         from .backend import summary as summary_fn
-    top_df = summary_fn(two_weeks, week_ts, flags=fs).head(5)
+    top_df = summary_fn(two_weeks, week_ts, flags=fs)
+    if chain_wide and not top_df.empty:      # without a store, only issues that can still be routed belong in the top list
+        top_df = top_df[top_df['actionable_count'].gt(0)]
+    top_df = top_df.head(brief_cfg['top_issues'])
 
     op_cur = cur[cur['is_operational'].astype(bool)] if not cur.empty else cur
     top_concerns: list[dict[str, Any]] = []
@@ -345,7 +424,7 @@ def prepare_region_brief(
         stores = _affected_stores_for_group(g)
         ev_ids = g['feedback_id'].astype(str).tolist()[:5]
         quotes = []
-        for q in g.head(2).itertuples():
+        for q in g.head(brief_cfg['quotes_per_issue']).itertuples():
             sname = getattr(q, 'store_name', None)
             sid = getattr(q, 'store_id_resolved', None)
             store_lbl = f"{sname} ({sid})" if pd.notna(sname) and pd.notna(sid) else (str(sid) if pd.notna(sid) else 'Unresolved store')
@@ -362,6 +441,7 @@ def prepare_region_brief(
             'issue_type': r['issue_type'],
             'owner_function': r['owner_function'],
             'complaints': int(r['complaints']),
+            'incidents': int(g['incident_id'].nunique()),
             'exposure': int(r.get('exposure', len(cur))),
             'rate_pct': float(r['rate_pct']) if pd.notna(r['rate_pct']) else None,
             'trend_pp': float(r['trend_pp']) if pd.notna(r['trend_pp']) else None,
@@ -448,47 +528,22 @@ def prepare_region_brief(
                 }),
             })
 
-    # Immediate individual escalations: all critical + high-severity records in region/week.
-    esc_df = cur[cur['severity'].isin(['critical', 'high'])].copy() if not cur.empty else cur.copy()
-    esc_df = sort_evidence_deterministic(esc_df, sev_rank)
-    all_escalations: list[dict[str, Any]] = []
-    for r in esc_df.itertuples():
-        sname = getattr(r, 'store_name', None)
-        sid = getattr(r, 'store_id_resolved', None)
-        store_lbl = f"{sname} ({sid})" if pd.notna(sname) and pd.notna(sid) else (str(sid) if pd.notna(sid) else 'Unresolved')
-        rec_dict = {
-            'feedback_id': str(r.feedback_id),
-            'created_at': pd.Timestamp(r.created_at).strftime('%Y-%m-%d %H:%M') if pd.notna(r.created_at) else '',
-            'store_id': str(sid) if pd.notna(sid) else '',
-            'store_name': str(sname) if pd.notna(sname) else 'Unresolved',
-            'store_label': store_lbl,
-            'channel': str(getattr(r, 'channel', '')),
-            'issue_type_id': str(r.issue_type_id),
-            'issue_type': str(getattr(r, 'issue_type', r.issue_type_id)),
-            'severity': str(r.severity),
-            'actionable': int(r.actionable) if pd.notna(r.actionable) else 0,
-            'owner_function': str(getattr(r, 'owner_function', '')),
-            'text': str(r.text),
-            'recommended_action': recommend_action({
-                'issue_type_id': r.issue_type_id,
-                'owner_function': getattr(r, 'owner_function', None),
-                'severity': r.severity,
-            }),
-        }
-        all_escalations.append(rec_dict)
+    def record_list(rows: pd.DataFrame) -> list[dict[str, Any]]:
+        return [_record(r) for r in sort_evidence_deterministic(rows, sev_rank).itertuples()]
 
+    all_escalations = record_list(cur[is_escalated(cur)])
+    watch_list = record_list(cur[is_watch(cur)])
     critical_count = sum(1 for e in all_escalations if e['severity'] == 'critical')
     high_count = sum(1 for e in all_escalations if e['severity'] == 'high')
     page1_escalations = all_escalations[:max_page1_escalations]
-    needs_appendix = len(all_escalations) > len(page1_escalations)
-    shown_ids = {e['feedback_id'] for e in page1_escalations}
-    rem_crit = sum(1 for e in all_escalations if e['severity'] == 'critical' and e['feedback_id'] not in shown_ids)
-    rem_high = sum(1 for e in all_escalations if e['severity'] == 'high' and e['feedback_id'] not in shown_ids)
 
     week_idx = int(cur['week_index'].iloc[0]) if not cur.empty and 'week_index' in cur else week_idx_fallback
 
     return {
         'region': str(region),
+        'title': f'{CHAIN_WIDE}: Digital & Online Orders' if chain_wide else str(region),
+        'chain_wide': chain_wide,
+        'appendix_stem': f'{week_str}_{region}_appendix',
         'week_start': week_str,
         'week_end': week_end_ts.strftime('%Y-%m-%d'),
         'week_label': f"{week_ts:%d %b %Y} - {week_end_ts:%d %b %Y}",
@@ -500,7 +555,10 @@ def prepare_region_brief(
             'actionable': int(cur['actionable'].sum()) if not cur.empty else 0,
             'critical': critical_count,
             'high': high_count,
-            'high_or_critical': critical_count + high_count,
+            'escalations': len(all_escalations),
+            'watch': len(watch_list),
+            'watch_critical': sum(1 for e in watch_list if e['severity'] == 'critical'),
+            'incidents': int(op_cur['incident_id'].nunique()) if not op_cur.empty else 0,
             'emerging_alerts': len(alerts_list),
             'affected_stores': int(op_cur['store_id_resolved'].dropna().nunique()) if not op_cur.empty else 0,
             'needs_review_region': int(pd.to_numeric(cur['needs_review'], errors='coerce').fillna(0).sum()) if not cur.empty and 'needs_review' in cur else 0,
@@ -513,15 +571,37 @@ def prepare_region_brief(
         'emerging_alerts': alerts_list,
         'page1_escalations': page1_escalations,
         'all_escalations': all_escalations,
-        'needs_appendix': needs_appendix,
-        'truncated_critical': rem_crit,
-        'truncated_high': rem_high,
-        'truncated_total': len(all_escalations) - len(page1_escalations),
+        'watch_list': watch_list,
     }
 
 
+CAVEAT = ('Feedback is unverified and proposed actions have not been executed. Language tags and fuzzy store matches are estimates. '
+          'Rates are shares of feedback received, not of footfall. Reports joined into one incident are likely, not certain, to be one event.')
+
+
+def _uncertainty_line(brief: dict[str, Any]) -> str:
+    k = brief['kpis']
+    if brief['chain_wide']:
+        return (f"{k['needs_review_region']} records here need review. This brief covers the {k['total_feedback']} records of the week that name no store "
+                f"({k['ambiguous_week_total']} match several stores). Store problems without a store cannot be routed until someone finds it.")
+    return (f"{k['needs_review_region']} records here need review; {k['fuzzy_store_region']} store names matched from a misspelling. "
+            f"{k['unresolved_week_total']} records of this week name no store and are in the chain-wide brief.")
+
+
+def _remaining_line(brief: dict[str, Any], shown: int) -> str:
+    rest = len(brief['all_escalations']) - shown
+    return f'{rest} more escalation(s) are in the appendix.' if rest else 'All escalations are shown.'
+
+
+def _watch_line(brief: dict[str, Any]) -> str:
+    k = brief['kpis']
+    if not k['watch']:
+        return 'no records.'
+    return f"{k['watch']} serious but not actionable record(s), {k['watch_critical']} critical; not counted as escalations."
+
+
 def render_brief_html(brief: dict[str, Any]) -> str:
-    """Render a complete one-page regional brief HTML document, plus Page 2+ escalation appendix if truncated."""
+    """Render the one-page brief as HTML. The full lists are in the separate appendix file."""
     esc = lambda x: html.escape(str(x if x is not None else ''))
     k = brief['kpis']
     rate_str = f"{k['complaint_rate_pct']:.1f}%" if k['complaint_rate_pct'] is not None else 'N/A'
@@ -540,39 +620,35 @@ def render_brief_html(brief: dict[str, Any]) -> str:
         ".badge{display:inline-block;padding:1px 4px;border-radius:2px;font-size:9.5px;font-weight:700;color:#fff;background:#486581}"
         ".badge-critical{background:#b91c1c}.badge-high{background:#b45309}.badge-medium{background:#2b6cb0}.badge-low{background:#627d98}"
         "footer{margin-top:8px;padding-top:5px;border-top:1px solid #cbd5e1;color:#486581;font-size:9.5px}"
-        ".appendix{page-break-before:always;margin-top:20px}"
-        "table.app-tbl{width:100%;border-collapse:collapse;font-size:9.5px;margin-top:6px}"
-        "table.app-tbl th,table.app-tbl td{border:1px solid #cbd5e1;padding:3px 5px;text-align:left;vertical-align:top}"
-        "table.app-tbl th{background:#f0f4f8;color:#102a43}"
+        ".tr-up{color:#b91c1c}.tr-down{color:#0f7545}.tr-flat,.tr-none{color:#486581}"
         "@media print{@page{size:A4;margin:8mm}body{font-size:8.6px;line-height:1.25;max-width:none;margin:0;padding:0}"
-        "h1{font-size:13px}h2{font-size:10px;margin:6px 0 3px}section.concern,.alert-box,.esc-item{break-inside:avoid}}"
+        ".quotes,.meta,.kpi-bar,.uncert,.alert-box,.esc-item,.act,.sub,footer{font-size:8px}section.concern{padding:3px 0}h1{font-size:13px}h2{font-size:10px;margin:6px 0 3px}section.concern,.alert-box,.esc-item{break-inside:avoid}}"
     )
 
     parts = [
         f"<!doctype html><meta charset='utf-8'><title>Voice of Store - {esc(brief['region'])} ({esc(brief['week_start'])})</title><style>{css}</style>",
         "<div class='page-one'>",
-        f"<div class='hdr'><div><h1>Voice of Store · {esc(brief['region'])}</h1><div class='sub'>Week {brief['week_index']} · {esc(brief['week_label'])} (Monday-Sunday)</div></div>"
-        f"<div class='sub'>One-Page Regional Brief</div></div>",
+        f"<div class='hdr'><div><h1>Voice of Store · {esc(brief['title'])}</h1><div class='sub'>Week {brief['week_index']} · {esc(brief['week_label'])} (Monday-Sunday)</div></div>"
+        f"<div class='sub'>One-page weekly brief</div></div>",
         "<div class='kpi-bar'>"
         f"<span class='kpi'><b>Feedback (exposure):</b> {k['total_feedback']}</span>"
-        f"<span class='kpi'><b>Operational:</b> {k['operational_complaints']} ({esc(rate_str)})</span>"
+        f"<span class='kpi'><b>Complaints:</b> {k['operational_complaints']} ({esc(rate_str)}) in {k['incidents']} incidents</span>"
         f"<span class='kpi'><b>Actionable:</b> {k['actionable']}</span>"
-        f"<span class='kpi'><b>Critical / High:</b> {k['critical']} / {k['high']}</span>"
+        f"<span class='kpi'><b>Escalated:</b> {k['critical']} critical, {k['high']} high</span>"
+        f"<span class='kpi'><b>Watch list:</b> {k['watch']}</span>"
         f"<span class='kpi'><b>Affected stores:</b> {k['affected_stores']}</span>"
         f"<span class='kpi'><b>Emerging alerts:</b> {k['emerging_alerts']}</span>"
         "</div>",
-        "<div class='uncert'>"
-        f"<b>Uncertainty &amp; attribution totals:</b> {k['needs_review_region']} regional uncertain classifications (needs_review); "
-        f"{k['fuzzy_store_region']} fuzzy store matches; <b>{k['unresolved_week_total']} chain-wide unresolved-store records</b> "
-        f"({k['ambiguous_week_total']} ambiguous) in Week {brief['week_index']} excluded from regional attribution."
-        "</div>",
+        f"<div class='uncert'><b>Uncertainty:</b> {esc(_uncertainty_line(brief))}</div>",
         "<h2>Top five operational concerns (management priority)</h2>",
     ]
 
     if not brief['top_concerns']:
-        parts.append("<p>No operational complaints observed in this region this week.</p>")
+        parts.append("<p>No routable complaints in this brief this week.</p>")
     for c in brief['top_concerns']:
-        trend = 'Unavailable' if c['trend_pp'] is None else f"{c['trend_pp']:+.1f} pp"
+        d = trend_direction(c['trend_pp'])
+        trend = (f"<b class='tr-none' data-trend='none'>n/a (no prior week)</b>" if d == 'none' else
+                 f"<b class='tr-{d}' data-trend='{d}'><span role='img' aria-label='{TREND_WORDS[d]}'>{TREND_ARROWS[d]}</span> {c['trend_pp']:+.1f} pp vs last week</b>")
         rate_c = f"{c['rate_pct']:.1f}%" if c['rate_pct'] is not None else 'N/A'
         sev_cls = f"badge-{c['severity']}" if c['severity'] in {'critical', 'high', 'medium', 'low'} else 'badge'
         em_tag = f" · <span class='badge badge-critical'>EMERGING ({c['emerging_alerts']})</span>" if c['emerging_alerts'] else ''
@@ -581,8 +657,8 @@ def render_brief_html(brief: dict[str, Any]) -> str:
             f"<div><b>#{c['rank']} {esc(c['issue_type_id'])} · {esc(c['issue_type'])}</b> "
             f"<span class='badge {sev_cls}'>{esc(c['severity'].upper())}</span>{em_tag} · "
             f"<b>Owner:</b> {esc(c['owner_function'])} · Priority {c['priority']:.1f}</div>"
-            f"<div class='meta'>{c['complaints']} complaints ({rate_c} of {c['exposure']} regional feedback) · "
-            f"Actionable {c['actionable_count']}/{c['complaints']} · Valid evidence {c['evidence_count']} · Trend {trend}</div>"
+            f"<div class='meta'>{c['complaints']} complaints in {c['incidents']} incidents ({rate_c} of {c['exposure']} records) · "
+            f"Actionable {c['actionable_count']}/{c['complaints']} · Valid evidence {c['evidence_count']} · {trend}</div>"
             f"<div class='meta'><b>Affected stores ({c['affected_stores_count']}):</b> {esc(c['affected_stores_text'])}</div>"
             f"<div class='quotes'>"
             + ''.join(
@@ -595,9 +671,9 @@ def render_brief_html(brief: dict[str, Any]) -> str:
             "</section>"
         )
 
-    parts.append("<h2>Emerging intelligence (frozen H_final)</h2>")
+    parts.append("<h2>Emerging issues (unusually fast growth at one store)</h2>")
     if not brief['emerging_alerts']:
-        parts.append("<p class='meta'>No selected statistical alerts in this region this week.</p>")
+        parts.append(f"<p class='meta'>{'Alerts always name a store, so they are in the regional briefs.' if brief['chain_wide'] else 'No store shows unusually fast growth this week.'}</p>")
     else:
         for a in brief['emerging_alerts']:
             exp_str = f"{a['expected']:.2f}" if a['expected'] is not None else 'N/A'
@@ -616,10 +692,10 @@ def render_brief_html(brief: dict[str, Any]) -> str:
             )
 
     parts.append(
-        f"<h2>Immediate individual escalations ({k['critical']} critical, {k['high']} high-severity)</h2>"
+        f"<h2>Individual escalations ({k['critical']} critical, {k['high']} high)</h2>"
     )
     if not brief['page1_escalations']:
-        parts.append("<p class='meta'>No critical or high-severity complaints in this region this week.</p>")
+        parts.append("<p class='meta'>No record meets the escalation rule this week.</p>")
     else:
         for e in brief['page1_escalations']:
             cls = 'esc-item' if e['severity'] == 'critical' else 'esc-item esc-high'
@@ -630,61 +706,42 @@ def render_brief_html(brief: dict[str, Any]) -> str:
                 f"{esc(e['issue_type_id'])} ({esc(e['channel'])}): {esc(_truncate_text(e['text'], 165))} "
                 f"<span class='act'>[{esc(e['recommended_action'])}]</span></div>"
             )
-        if brief['needs_appendix']:
-            parts.append(
-                f"<p class='meta'><b>Print truncation notice:</b> {brief['truncated_total']} additional immediate escalations "
-                f"({brief['truncated_critical']} critical, {brief['truncated_high']} high) are listed in full in the "
-                f"<b>Full Escalation Appendix (Page 2+)</b>.</p>"
-            )
-
+    link = f"appendix/{brief['appendix_stem']}.html"
     parts.append(
-        "<footer>Language tags and fuzzy store resolutions are heuristic estimates. Unresolved/ambiguous stores are excluded from regional attribution; "
-        "consult Needs Review. Feedback is unverified; proposed actions have not been executed. Complaint rates are feedback-exposure normalised, not footfall rates.</footer>"
-        "</div>"
+        f"<p class='meta'>{esc(_remaining_line(brief, len(brief['page1_escalations'])))} "
+        f"<b>Watch list, needs verification:</b> {esc(_watch_line(brief))} Every record is in the <a href='{esc(link)}'>appendix</a> ({esc(brief['appendix_stem'])}).</p>"
     )
+    parts.append(f"<footer><b>Escalation rule.</b> {esc(escalation_rule())}<br>{esc(trend_rule())}<br><b>{esc(precision_statement())}</b><br>{esc(CAVEAT)}</footer></div>")
+    return ''.join(parts)
 
-    if brief['needs_appendix']:
-        crit_rows = [e for e in brief['all_escalations'] if e['severity'] == 'critical']
-        high_rows = [e for e in brief['all_escalations'] if e['severity'] == 'high']
-        parts.append(
-            "<div class='appendix'>"
-            f"<h1>Full Escalation Appendix · {esc(brief['region'])}</h1>"
-            f"<div class='sub'>Week {brief['week_index']} · {esc(brief['week_label'])} · "
-            f"Total {len(brief['all_escalations'])} escalations ({len(crit_rows)} critical, {len(high_rows)} high)</div>"
-        )
-        if crit_rows:
-            parts.append(f"<h2>All critical escalations ({len(crit_rows)})</h2><table class='app-tbl'><thead><tr>"
-                         "<th>Feedback ID</th><th>Store</th><th>Issue &amp; Owner</th><th>Channel / Time</th><th>Full Feedback &amp; Proposed Action</th>"
-                         "</tr></thead><tbody>")
-            for e in crit_rows:
-                parts.append(
-                    f"<tr><td><b>{esc(e['feedback_id'])}</b><br><span class='badge badge-critical'>CRITICAL</span></td>"
-                    f"<td>{esc(e['store_label'])}</td>"
-                    f"<td>{esc(e['issue_type_id'])} · {esc(e['issue_type'])}<br><b>{esc(e['owner_function'])}</b></td>"
-                    f"<td>{esc(e['channel'])}<br>{esc(e['created_at'])}</td>"
-                    f"<td>{esc(e['text'])}<br><span class='act'><b>Action:</b> {esc(e['recommended_action'])}</span></td></tr>"
-                )
-            parts.append("</tbody></table>")
-        if high_rows:
-            parts.append(f"<h2>All high-severity escalations ({len(high_rows)})</h2><table class='app-tbl'><thead><tr>"
-                         "<th>Feedback ID</th><th>Store</th><th>Issue &amp; Owner</th><th>Act.</th><th>Feedback &amp; Proposed Action</th>"
-                         "</tr></thead><tbody>")
-            for e in high_rows:
-                parts.append(
-                    f"<tr><td><b>{esc(e['feedback_id'])}</b><br><span class='badge badge-high'>HIGH</span></td>"
-                    f"<td>{esc(e['store_label'])}</td>"
-                    f"<td>{esc(e['issue_type_id'])} · {esc(e['issue_type'])}<br><b>{esc(e['owner_function'])}</b></td>"
-                    f"<td>{'Yes' if e['actionable'] else 'No'}</td>"
-                    f"<td>{esc(_truncate_text(e['text'], 240))}<br><span class='act'>{esc(e['recommended_action'])}</span></td></tr>"
-                )
-            parts.append("</tbody></table>")
-        parts.append("</div>")
 
+def render_appendix_html(brief: dict[str, Any]) -> str:
+    """Every escalation and every watch-list record of the brief."""
+    esc = lambda x: html.escape(str(x if x is not None else ''))
+    k = brief['kpis']
+    parts = [
+        f"<!doctype html><html lang='en'><meta charset='utf-8'><title>Appendix - {esc(brief['title'])} ({esc(brief['week_start'])})</title>"
+        "<style>body{font:13px/1.45 system-ui,-apple-system,sans-serif;color:#152d40;max-width:1020px;margin:20px auto;padding:0 12px}h1{color:#087e80;font-size:19px}"
+        "h2{font-size:15px;border-bottom:1px solid #cbd5e1}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e2e8f0;padding:5px 7px;text-align:left;vertical-align:top}"
+        ".critical{color:#b91c1c;font-weight:700}.high{color:#b45309;font-weight:700}@media print{@page{size:A4;margin:10mm}body{font-size:9px}tr{break-inside:avoid}}</style>"
+        f"<h1>Appendix · {esc(brief['title'])} · Week {brief['week_index']} ({esc(brief['week_label'])})</h1><p>{esc(escalation_rule())}</p>"
+    ]
+    for heading, rows in ((f"Escalations ({k['escalations']})", brief['all_escalations']), (f"Watch list, needs verification ({k['watch']})", brief['watch_list'])):
+        parts.append(f"<h2>{heading}</h2>")
+        if not rows:
+            parts.append('<p>None this week.</p>')
+            continue
+        parts.append('<table><tr><th>Severity</th><th>Record</th><th>Store</th><th>Issue and owner</th><th>Feedback and proposed action</th></tr>')
+        parts += [f"<tr data-id='{esc(e['feedback_id'])}'><td class='{esc(e['severity'])}'>{esc(e['severity'])}</td>"
+                  f"<td>{esc(e['feedback_id'])}<br>{esc(e['channel'])}<br>{esc(e['created_at'])}<br>{esc(e['incident_id'])}</td><td>{esc(e['store_label'])}</td>"
+                  f"<td>{esc(e['issue_type_id'])} {esc(e['issue_type'])}<br>{esc(e['owner_function'])}</td><td>{esc(e['text'])}<br><i>{esc(e['recommended_action'])}</i></td></tr>" for e in rows]
+        parts.append('</table>')
+    parts.append(f"<p>{esc(CAVEAT)}</p></html>")
     return ''.join(parts)
 
 
 def render_brief_pdf(brief: dict[str, Any]) -> bytes:
-    """Render a native A4 vector PDF: strictly one-page brief on Page 1, plus Appendix on Page 2+ if truncated."""
+    """Render the brief as a native A4 vector PDF that is always exactly one page."""
     doc = _PdfDoc(title=f"Voice of Store - {brief['region']} ({brief['week_start']})")
     W = A4_WIDTH - 2 * PDF_MARGIN
     x0 = PDF_MARGIN
@@ -703,7 +760,7 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
     # ---- Page 1 Header Banner ----
     y = A4_HEIGHT - PDF_MARGIN
     doc.rect(x0, y - 30, W, 30, fill_rgb=TEAL)
-    doc.text(x0 + 8, y - 13, f"Voice of Store | {brief['region']} Weekly Regional Brief", size=12.0, bold=True, rgb=WHITE)
+    doc.text(x0 + 8, y - 13, f"Voice of Store | {brief['title']}", size=12.0, bold=True, rgb=WHITE)
     doc.text(x0 + 8, y - 24, f"Week {brief['week_index']}: {brief['week_label']} (Mon-Sun) | Saffron Retail Group", size=7.8, rgb=WHITE)
     doc.text(x0 + W - 92, y - 13, "ONE-PAGE BRIEF", size=8.0, bold=True, rgb=WHITE)
     y -= 35
@@ -712,24 +769,22 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
     rate_str = f"{k['complaint_rate_pct']:.1f}%" if k['complaint_rate_pct'] is not None else 'N/A'
     doc.rect(x0, y - 18, W, 18, fill_rgb=BG_LIGHT, stroke_rgb=(0.85, 0.89, 0.93))
     kpi_line = (
-        f"Feedback: {k['total_feedback']} | Operational: {k['operational_complaints']} ({rate_str}) | "
-        f"Actionable: {k['actionable']} | Critical/High: {k['critical']}/{k['high']} | "
-        f"Stores: {k['affected_stores']} | Emerging Alerts: {k['emerging_alerts']}"
+        f"Feedback {k['total_feedback']} | Complaints {k['operational_complaints']} ({rate_str}) in {k['incidents']} incidents | "
+        f"Actionable {k['actionable']} | Escalated {k['critical']} critical, {k['high']} high | Watch list {k['watch']} | "
+        f"Stores {k['affected_stores']} | Alerts {k['emerging_alerts']}"
     )
-    doc.text(x0 + 6, y - 12, kpi_line, size=7.5, bold=True, rgb=DARK)
+    doc.text(x0 + 6, y - 12, kpi_line, size=7.2, bold=True, rgb=DARK)
     y -= 21
 
-    doc.rect(x0, y - 18, W, 18, fill_rgb=BG_WARN, stroke_rgb=(0.93, 0.82, 0.45))
-    unc_line = (
-        f"Uncertainty & Unresolved: {k['needs_review_region']} regional needs_review | {k['fuzzy_store_region']} fuzzy stores | "
-        f"{k['unresolved_week_total']} chain-wide unresolved-store records ({k['ambiguous_week_total']} ambiguous) excluded from regional view"
-    )
-    doc.text(x0 + 6, y - 12, unc_line, size=6.9, rgb=DARK)
-    y -= 24
+    doc.rect(x0, y - 22, W, 22, fill_rgb=BG_WARN, stroke_rgb=(0.93, 0.82, 0.45))
+    doc.wrapped_text(x0 + 6, y - 9, _uncertainty_line(brief), W - 12, size=6.9, leading=8.4, rgb=DARK, max_lines=2)
+    y -= 35
 
     # Footer reserve on Page 1 so content never touches footer.
-    footer_y = PDF_MARGIN + 22
-    esc_reserve = 82.0
+    footer = [(f'Escalation rule. {escalation_rule()}', False), (trend_rule(), False), (precision_statement(), True), (CAVEAT, False)]
+    footer_lines = sum(len(_wrap_text(t, W, 6.1, bold=b)) for t, b in footer)
+    footer_y = PDF_MARGIN + 7.2 * footer_lines
+    esc_reserve = 78.0
     alert_reserve = 52.0 if brief['emerging_alerts'] else 26.0
 
     # ---- Top 5 Operational Concerns ----
@@ -739,7 +794,7 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
     y -= 10
 
     if not brief['top_concerns']:
-        doc.text(x0, y, "No operational complaints observed in this region this week.", size=7.5, rgb=MUTED)
+        doc.text(x0, y, "No routable complaints in this brief this week.", size=7.5, rgb=MUTED)
         y -= 14
     else:
         n_con = len(brief['top_concerns'])
@@ -747,15 +802,17 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
             min_needed_after = footer_y + esc_reserve + alert_reserve + (n_con - idx_c - 1) * 44
             if y - 46 < min_needed_after:
                 break
-            trend = 'Unavailable' if c['trend_pp'] is None else f"{c['trend_pp']:+.1f} pp"
+            direction = trend_direction(c['trend_pp'])
+            trend = 'n/a (no prior week)' if direction == 'none' else f"{direction.upper()} {c['trend_pp']:+.1f} pp vs last week"
             rate_c = f"{c['rate_pct']:.1f}%" if c['rate_pct'] is not None else 'N/A'
             em = f" [EMERGING x{c['emerging_alerts']}]" if c['emerging_alerts'] else ''
             title_c = f"#{c['rank']} {c['issue_type_id']} {c['issue_type']} | {c['severity'].upper()}{em} | Owner: {c['owner_function']} | Prio {c['priority']:.1f}"
             sev_color = RED if c['severity'] == 'critical' else (AMBER if c['severity'] == 'high' else DARK)
-            y, _ = doc.wrapped_text(x0, y, title_c, W, size=7.5, leading=9.2, bold=True, rgb=sev_color, max_lines=1)
+            doc.arrow(x0 + W - 114, y, direction)
+            doc.text(x0 + W - 104, y, trend, size=7.2, bold=True, rgb=DARK)
+            y, _ = doc.wrapped_text(x0, y, title_c, W - 120, size=7.5, leading=9.2, bold=True, rgb=sev_color, max_lines=1)
             meta_c = (
-                f"Vol: {c['complaints']} ({rate_c} of {c['exposure']}) | Act: {c['actionable_count']}/{c['complaints']} | "
-                f"Valid Ev: {c['evidence_count']} | Trend: {trend} | Stores ({c['affected_stores_count']}): {c['affected_stores_text']}"
+                f"{c['complaints']} complaints in {c['incidents']} incidents ({rate_c} of {c['exposure']} records) | Actionable {c['actionable_count']} | Stores ({c['affected_stores_count']}): {c['affected_stores_text']}"
             )
             y, _ = doc.wrapped_text(x0 + 6, y, meta_c, W - 6, size=6.8, leading=8.4, rgb=MUTED, max_lines=2)
             for q in c['quotes'][:2]:
@@ -769,12 +826,13 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
             y -= 5
 
     # ---- Emerging Intelligence ----
-    doc.text(x0, y, "EMERGING INTELLIGENCE (FROZEN H_FINAL)", size=8.5, bold=True, rgb=TEAL)
+    y -= 4
+    doc.text(x0, y, "EMERGING ISSUES (UNUSUALLY FAST GROWTH AT ONE STORE)", size=8.5, bold=True, rgb=TEAL)
     y -= 4
     doc.line(x0, y, x0 + W, y, rgb=TEAL, width=0.8)
     y -= 9
     if not brief['emerging_alerts']:
-        doc.text(x0, y, "No selected statistical alerts in this region this week.", size=7.2, rgb=MUTED)
+        doc.text(x0, y, "Alerts always name a store, so they are in the regional briefs." if brief['chain_wide'] else "No store shows unusually fast growth this week.", size=7.2, rgb=MUTED)
         y -= 12
     else:
         for a in brief['emerging_alerts'][:3]:
@@ -797,18 +855,19 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
             y -= 5
 
     # ---- Immediate Individual Escalations ----
-    doc.text(x0, y, f"IMMEDIATE INDIVIDUAL ESCALATIONS ({k['critical']} CRITICAL, {k['high']} HIGH)", size=8.5, bold=True, rgb=TEAL)
+    y -= 4
+    doc.text(x0, y, f"INDIVIDUAL ESCALATIONS ({k['critical']} CRITICAL, {k['high']} HIGH)", size=8.5, bold=True, rgb=TEAL)
     y -= 4
     doc.line(x0, y, x0 + W, y, rgb=TEAL, width=0.8)
     y -= 9
 
     shown_count = 0
     if not brief['page1_escalations']:
-        doc.text(x0, y, "No critical or high-severity complaints in this region this week.", size=7.2, rgb=MUTED)
+        doc.text(x0, y, "No record meets the escalation rule this week.", size=7.2, rgb=MUTED)
         y -= 12
     else:
         for e in brief['page1_escalations']:
-            if y - 18 < footer_y + 12:
+            if y - 18 < footer_y + 28:
                 break
             col = RED if e['severity'] == 'critical' else AMBER
             esc_line = (
@@ -818,65 +877,67 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
             y, _ = doc.wrapped_text(x0, y, esc_line, W, size=6.8, leading=8.2, bold=False, rgb=col, max_lines=2)
             shown_count += 1
 
-    force_appendix = brief['needs_appendix'] or (shown_count < len(brief['all_escalations']))
-    if force_appendix:
-        rem = len(brief['all_escalations']) - shown_count
-        notice = f"Truncated for 1-page print layout: {rem} additional immediate escalation(s) appear in full in Appendix (Page 2+)."
-        if y >= footer_y + 6:
-            doc.text(x0, y, notice, size=6.8, bold=True, rgb=RED)
+    notice = f"{_remaining_line(brief, shown_count)} Watch list, needs verification: {_watch_line(brief)} Appendix: {brief['appendix_stem']}.pdf"
+    top = y + 7
+    y, _ = doc.wrapped_text(x0, y, notice, W, size=6.8, leading=8.2, bold=True, rgb=RED, max_lines=2)
+    doc.file_link = (x0, y + 5, x0 + W, top, f"appendix/{brief['appendix_stem']}.pdf")
 
     # ---- Page 1 Footer ----
     doc.line(x0, footer_y + 6, x0 + W, footer_y + 6, rgb=(0.80, 0.85, 0.90), width=0.5)
-    footer_txt = (
-        "Language tags & fuzzy store matches are heuristic. Unresolved stores are excluded from regional attribution (see Needs Review). "
-        "Feedback is unverified; actions are proposed, not executed. Rates are feedback-exposure normalised, not footfall rates. Page 1"
-    )
-    doc.wrapped_text(x0, footer_y - 2, footer_txt, W, size=6.2, leading=7.5, rgb=MUTED, max_lines=2)
+    y = footer_y - 1
+    for text, bold in footer:
+        y, _ = doc.wrapped_text(x0, y, text, W, size=6.1, leading=7.2, bold=bold, rgb=DARK if bold else MUTED)
 
-    # ---- Page 2+ Full Escalation Appendix ----
-    if force_appendix:
-        page_num = 2
-        def start_appendix_page() -> float:
+    return doc.build()
+
+
+def render_appendix_pdf(brief: dict[str, Any]) -> bytes:
+    """Every escalation and every watch-list record of the brief, so nothing is lost by the one-page limit."""
+    doc = _PdfDoc(title=f"Appendix - {brief['title']} ({brief['week_start']})")
+    W = A4_WIDTH - 2 * PDF_MARGIN
+    x0 = PDF_MARGIN
+    k = brief['kpis']
+    TEAL, DARK, WHITE = (0.031, 0.494, 0.502), (0.082, 0.176, 0.251), (1.0, 1.0, 1.0)
+    RED, AMBER = (0.725, 0.110, 0.110), (0.706, 0.325, 0.035)
+    page_num = 0
+
+    def new_page() -> float:
+        nonlocal page_num
+        page_num += 1
+        if page_num > 1:
             doc.new_page()
-            top_y = A4_HEIGHT - PDF_MARGIN
-            doc.rect(x0, top_y - 24, W, 24, fill_rgb=DARK)
-            doc.text(x0 + 8, top_y - 11, f"Full Escalation Appendix | {brief['region']} | Week {brief['week_index']} ({brief['week_label']})", size=10.0, bold=True, rgb=WHITE)
-            doc.text(x0 + 8, top_y - 20, f"Total immediate escalations: {len(brief['all_escalations'])} ({k['critical']} critical, {k['high']} high-severity)", size=7.2, rgb=WHITE)
-            doc.text(x0 + W - 45, top_y - 11, f"Page {page_num}", size=8.0, bold=True, rgb=WHITE)
-            return top_y - 34
+        top = A4_HEIGHT - PDF_MARGIN
+        doc.rect(x0, top - 24, W, 24, fill_rgb=DARK)
+        doc.text(x0 + 8, top - 11, f"Appendix | {brief['title']} | Week {brief['week_index']} ({brief['week_label']})", size=10.0, bold=True, rgb=WHITE)
+        doc.text(x0 + 8, top - 20, f"{k['escalations']} escalations ({k['critical']} critical, {k['high']} high) | {k['watch']} on the watch list", size=7.2, rgb=WHITE)
+        doc.text(x0 + W - 45, top - 11, f"Page {page_num}", size=8.0, bold=True, rgb=WHITE)
+        return top - 34
 
-        y = start_appendix_page()
-        for sev_group, label, color in [('critical', 'CRITICAL ESCALATIONS (COMPLETE LIST)', RED), ('high', 'HIGH-SEVERITY ESCALATIONS (COMPLETE LIST)', AMBER)]:
-            rows = [e for e in brief['all_escalations'] if e['severity'] == sev_group]
-            if not rows:
-                continue
-            if y < PDF_MARGIN + 40:
-                page_num += 1
-                y = start_appendix_page()
-            doc.text(x0, y, f"{label} ({len(rows)})", size=8.5, bold=True, rgb=color)
-            y -= 4
-            doc.line(x0, y, x0 + W, y, rgb=color, width=0.8)
-            y -= 10
-            for idx_e, e in enumerate(rows, start=1):
-                max_q_lines = 4 if sev_group == 'critical' else 2
-                needed = 24 + max_q_lines * 8.5
-                if y - needed < PDF_MARGIN + 12:
-                    page_num += 1
-                    y = start_appendix_page()
-                    doc.text(x0, y, f"{label} (continued)", size=8.0, bold=True, rgb=color)
-                    y -= 11
-                hdr_e = (
-                    f"{idx_e}. [{e['severity'].upper()}] {e['feedback_id']} | {e['store_label']} | "
-                    f"{e['issue_type_id']} {e['issue_type']} | Owner: {e['owner_function']} | "
-                    f"Act: {'Yes' if e['actionable'] else 'No'} | {e['channel']} | {e['created_at']}"
-                )
-                y, _ = doc.wrapped_text(x0, y, hdr_e, W, size=7.2, leading=8.6, bold=True, rgb=DARK, max_lines=2)
-                txt_e = e['text'] if sev_group == 'critical' else _truncate_text(e['text'], 240)
-                y, _ = doc.wrapped_text(x0 + 8, y, txt_e, W - 8, size=6.9, leading=8.3, rgb=DARK, max_lines=max_q_lines)
-                y, _ = doc.wrapped_text(x0 + 8, y, f"Action: {e['recommended_action']}", W - 8, size=6.6, leading=8.0, rgb=TEAL, max_lines=2)
-                doc.line(x0, y + 3, x0 + W, y + 3, rgb=(0.90, 0.93, 0.95), width=0.4)
-                y -= 5
-
+    y = new_page()
+    y, _ = doc.wrapped_text(x0, y, escalation_rule(), W, size=6.9, leading=8.4, rgb=DARK)
+    y -= 6
+    for label, rows in (('ESCALATIONS', brief['all_escalations']), ('WATCH LIST, NEEDS VERIFICATION (NOT COUNTED AS ESCALATIONS)', brief['watch_list'])):
+        if y < PDF_MARGIN + 70:
+            y = new_page()
+        doc.text(x0, y, f"{label} ({len(rows)})", size=8.5, bold=True, rgb=TEAL)
+        y -= 4
+        doc.line(x0, y, x0 + W, y, rgb=TEAL, width=0.8)
+        y -= 10
+        if not rows:
+            doc.text(x0, y, 'None this week.', size=7.2, rgb=DARK)
+            y -= 14
+        for n, e in enumerate(rows, start=1):
+            critical = e['severity'] == 'critical'
+            max_lines = 5 if critical else 3
+            if y - (28 + max_lines * 8.5) < PDF_MARGIN:
+                y = new_page()
+            head = (f"{n}. [{e['severity'].upper()}] {e['feedback_id']} | {e['store_label']} | {e['issue_type_id']} {e['issue_type']} | "
+                    f"{e['owner_function']} | {e['channel']} | {e['created_at']} | {e['incident_id']}")
+            y, _ = doc.wrapped_text(x0, y, head, W, size=7.2, leading=8.6, bold=True, rgb=RED if critical else AMBER, max_lines=2)
+            y, _ = doc.wrapped_text(x0 + 8, y, e['text'], W - 8, size=6.9, leading=8.3, rgb=DARK, max_lines=max_lines)
+            y, _ = doc.wrapped_text(x0 + 8, y, f"Action: {e['recommended_action']}", W - 8, size=6.6, leading=8.0, rgb=TEAL, max_lines=2)
+            doc.line(x0, y + 3, x0 + W, y + 3, rgb=(0.90, 0.93, 0.95), width=0.4)
+            y -= 5
     return doc.build()
 
 
@@ -889,18 +950,26 @@ def generate_reports(
     severity_rank: dict[str, int] | None = None,
     write_html: bool = True,
     write_pdf: bool = True,
+    progress_cb: Any = None,
 ) -> dict[str, int]:
-    """Generate deterministic HTML and native PDF regional briefs for every (week, region)."""
+    """Write one brief per week and scope (each region, then chain-wide) plus its appendix/<week>_<scope>_appendix file.
+
+    Also writes reconciliation.csv: for every week, actionable records per scope and in total (they must add up)."""
     out_dir = Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
     html_count = 0
     pdf_count = 0
     appendix_count = 0
+    reconciliation: list[dict[str, Any]] = []
+    if 'incident_id' not in master:
+        master = master.assign(incident_id=assign_incidents(master))
 
     weeks = sorted(_norm_week_series(master['week_start']).unique())
     regions = sorted(master['region'].dropna().unique())
     ws_all = _norm_week_series(master['week_start'])
-    region_frames = {r: master[master['region'].eq(r)] for r in regions}
+    scopes = [*regions, CHAIN_WIDE]
+    region_frames = {**{r: master[master['region'].eq(r)] for r in regions}, CHAIN_WIDE: master[master['region'].isna()]}
+    (out_dir / 'appendix').mkdir(exist_ok=True)
     week_totals_map: dict[pd.Timestamp, dict[str, int]] = {}
     for w_ts, w_df in master.groupby(ws_all):
         week_totals_map[pd.Timestamp(w_ts).normalize()] = {
@@ -910,11 +979,14 @@ def generate_reports(
             'week_index': int(w_df['week_index'].iloc[0]) if 'week_index' in w_df and not w_df.empty else 0,
         }
 
-    for week in weeks:
+    for n_week, week in enumerate(weeks, start=1):
+        if progress_cb is not None:
+            progress_cb(n_week - 1, len(weeks))
         w_ts = pd.Timestamp(week).normalize()
         w_str = w_ts.strftime('%Y-%m-%d')
         w_tot = week_totals_map.get(w_ts)
-        for region in regions:
+        counts = {}
+        for region in scopes:
             brief = prepare_region_brief(
                 master,
                 flags,
@@ -925,13 +997,21 @@ def generate_reports(
                 _week_totals=w_tot,
                 _region_df=region_frames[region],
             )
+            counts[region] = brief['kpis']['actionable']
             stem = f'{w_str}_{region}'
+            appendix = out_dir / 'appendix' / brief['appendix_stem']
             if write_html:
                 (out_dir / f'{stem}.html').write_text(render_brief_html(brief), encoding='utf-8')
+                appendix.with_suffix('.html').write_text(render_appendix_html(brief), encoding='utf-8')
                 html_count += 1
             if write_pdf:
                 (out_dir / f'{stem}.pdf').write_bytes(render_brief_pdf(brief))
+                appendix.with_suffix('.pdf').write_bytes(render_appendix_pdf(brief))
                 pdf_count += 1
-            if brief['needs_appendix']:
-                appendix_count += 1
+            appendix_count += 1
+        total = int(master.loc[ws_all.eq(w_ts), 'actionable'].sum())
+        reconciliation.append({'week_start': w_str, **counts, 'sum_of_briefs': sum(counts.values()), 'actionable_in_dataset': total})
+        if sum(counts.values()) != total:
+            raise AssertionError(f'week {w_str}: briefs cover {sum(counts.values())} actionable records, the dataset has {total}')
+    pd.DataFrame(reconciliation).to_csv(out_dir / 'reconciliation.csv', index=False)
     return {'html_count': html_count, 'pdf_count': pdf_count, 'appendix_count': appendix_count}

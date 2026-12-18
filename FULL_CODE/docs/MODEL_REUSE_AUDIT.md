@@ -1,10 +1,12 @@
 # Audit — Trained Model Reuse and Dynamic Dataset Processing
 
+> **Historical report.** It checks classifier v1.1, before the Phase-0 fixes. Checksums, timings and report counts below are from that version. For the current state see [`README_COMPLIANCE_AUDIT.md`](README_COMPLIANCE_AUDIT.md).
+
 **Initial audit date:** 2026-12-17  
 **Post-fix verification date:** 2026-12-17  
 **Repository:** `12swaran/voice-for-inventory`  
 **Scope:** Targeted implementation of Fixes 1–5 and end-to-end verification (50 pytest checks, offline checks, future-data leakage checks, cold-subprocess runtime benchmarks, and SHA-256 integrity checks).  
-**Preservation check:** Zero changes were made to `FULL_CODE/detect.py`, `FULL_CODE/emerging/*.py`, `FULL_CODE/evaluate.py`, `FULL_CODE/trained_models/vos_tfidf_v1.joblib`, `original/`, or `submission/`.
+**Preservation check:** Zero changes were made to `FULL_CODE/detect.py`, `FULL_CODE/emerging/*.py`, `FULL_CODE/evaluate.py`, `FULL_CODE/trained_models/vos_tfidf_v1.joblib`, the official data, or `submission/`.
 
 ---
 
@@ -18,7 +20,7 @@
 | 1.2 Saved fitted TF-IDF word & char vectorisers | PASS | `FULL_CODE/trained_models/components/word_tfidf_vectorizer.joblib`, `char_tfidf_vectorizer.joblib` | Embedded in `vos_tfidf_v1.joblib` and exported separately (`23,252` word 1–2 gram terms; `21,949` char_wb 2–5 gram terms; `idf_=True`) | None |
 | 1.3 All 3 classification models available (issue, severity, actionable) | PASS | `FULL_CODE/trained_models/components/issue_type_svm.joblib`, `severity_svm.joblib`, `actionable_specificity_svm.joblib` | Verified fitted `LinearSVC` shapes `(33, 45220)`, `(4, 45220)`, `(1, 45220)` in both bundle and `components/` | None |
 | 1.4 Preprocessing pipeline & policy rules preserved | PASS | `FULL_CODE/vos_classifier/features.py`, `stores.py`, `langid.py`, `model.py`, `policy.py`, `components/preprocessing.json` | `_prepare()` shared identically between `train` and `classify`; `high_bias=0.2`, `apply_policy()`, and `REVIEW_MARGIN=0.539` preserved; `16/16` checks passed in `test_engine_offline.py` | Regex triggers (`HARM`, `UNDECLARED_ALLERGEN`, `PHYSICAL_ASSAULT`) and `NO_STORE_NEEDED` (`IT23`–`IT29`) remain defined in `policy.py` |
-| 1.5 Trained only on permitted 3,000 official labels | PASS | `FULL_CODE/train_final.py`, `FULL_CODE/vos_classifier/pipeline.py:163-191`, `FULL_CODE/trained_models/model_card.json` | `model_card.json` & `pipe.meta` record `n_train=3000`, `train_weeks=[1,13]`, `label_file=feedback_labels_train.csv`, `label_sha256=4fee369d...` matching `original/feedback_labels_train.csv` | None |
+| 1.5 Trained only on permitted 3,000 official labels | PASS | `FULL_CODE/train_final.py`, `FULL_CODE/vos_classifier/pipeline.py:163-191`, `FULL_CODE/trained_models/model_card.json` | `model_card.json` & `pipe.meta` record `n_train=3000`, `train_weeks=[1,13]`, `label_file=feedback_labels_train.csv`, `label_sha256=4fee369d...` matching the official labels file | None |
 | 2.1 Judges' dataset uses loaded model & fitted vectorisers without retraining | PASS | `FULL_CODE/vos_classifier/pipeline.py`, `FULL_CODE/vos_classifier/model.py` | `test_fix5_detect_offline_no_fit_and_protected_hashes` poisoned `TfidfVectorizer.fit`, `TfidfVectorizer.fit_transform`, `LinearSVC.fit`, `FeatureBuilder.fit`, `VoSClassifier.fit`, and `ClassifierPipeline.train`; `detect.py` exited `0` (`NO_FIT_OFFLINE_OK`) | `emerging/engine.py:35-37` and `make_submission.py:42` retain an exception/missing-file fallback to `ClassifierPipeline.train(data_dir)` if `.joblib` is missing or unloadable |
 | 2.2 No previously generated predictions reused during inference | PASS | `FULL_CODE/emerging/engine.py`, `FULL_CODE/voice/backend.py`, `FULL_CODE/voice/datasets.py` | `test_fix1`, `test_fix2`, `test_fix3_fix4` produced fresh predictions across synthetic, disguised, and shifted datasets without reading `submission/R5_predictions.csv` | None |
 | 3.1 CLI detector & backend load all 5 reference/input CSVs dynamically from selected dir | PASS | `FULL_CODE/emerging/data.py`, `FULL_CODE/vos_classifier/pipeline.py`, `FULL_CODE/vos_classifier/model.py`, `FULL_CODE/vos_classifier/policy.py`, `FULL_CODE/voice/datasets.py` | Fix 2 resolved: `VoSClassifier.predict(..., taxonomy=...)` and `ClassifierPipeline.classify(..., taxonomy=...)` now validate and apply `data_dir/issue_taxonomy.csv` strictly via `validate_taxonomy()` without falling back when missing/invalid (`test_dynamic_taxonomy_and_datasets.py` + `test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui`) | `classify_feedback(df)` called with `data_dir=None` and `taxonomy=None` still uses bundled `self.assets` / `self.taxonomy` by design for standalone text snippets |
@@ -26,7 +28,7 @@
 | 3.3 Supplying `feedback_labels_train.csv` does not trigger automatic retraining | PASS | `FULL_CODE/emerging/engine.py`, `FULL_CODE/voice/backend.py`, `FULL_CODE/voice/datasets.py` | `test_fix5` and `test_fix1`–`test_fix4` ran with `feedback_labels_train.csv` present in every dataset directory; zero `fit` / `train` calls occurred and model SHA-256 stayed identical | None |
 | 3.4 Website (`app.py`) supports dynamic alternative dataset loading without cache/state leakage | PASS | `FULL_CODE/app.py`, `FULL_CODE/voice/datasets.py`, `FULL_CODE/voice/backend.py`, `FULL_CODE/voice/workflow.py` | Fix 1 resolved: `test_fix1_apptest_local_dir_zip_isolation_and_reset` verified local directory preview/validation, ZIP upload extraction, `Process Dataset` build (`write_submission=False`), cache-token invalidation, missing-`taxonomy.csv` strict error, dataset-scoped `workflow.db` isolation across Dataset A / Dataset B / original, regional HTML/PDF regeneration, and `Reset to original dataset` | None |
 | 4.1 `H_final` recalculates baselines, normalisation, EWMA/CUSUM/spike, and evidence from new data | PASS | `FULL_CODE/emerging/cube.py`, `detectors.py`, `registry.py`, `select.py`, `evidence.py` | `test_fix3_fix4` injected synthetic `IT10` spike in shifted week 10 and verified fresh flags citing `RND-SYN-*`; `test_detector_leakage.py --quick` passed all 4 leakage checks | None |
-| 5.1 Independent CLI `detect.py` execution (website stopped, offline, Sunday cutoff, `< 600s`) | PASS | `FULL_CODE/detect.py`, `FULL_CODE/emerging/engine.py` | Cold-subprocess runs on `original/feedback.csv`: `6.529s`–`17.977s` (well under `600s`); `test_fix5` passed with sockets blocked & no-fit guard; `test_detector_leakage.py` passed Sunday cutoff truncation | None |
+| 5.1 Independent CLI `detect.py` execution (website stopped, offline, Sunday cutoff, `< 600s`) | PASS | `FULL_CODE/detect.py`, `FULL_CODE/emerging/engine.py` | Cold-subprocess runs on the official `feedback.csv`: `6.529s`–`17.977s` (well under `600s`); `test_fix5` passed with sockets blocked & no-fit guard; `test_detector_leakage.py` passed Sunday cutoff truncation | None |
 | 6.1 Website vs CLI result consistency | PASS | `FULL_CODE/app.py`, `FULL_CODE/voice/datasets.py`, `FULL_CODE/voice/backend.py`, `FULL_CODE/detect.py` | Fix 4 verified: `test_fix3_fix4_disguised_shifted_synthetic_cli_vs_website_parity` confirmed exact parity (`as_of_week_start`, `store_id`, `issue_type_id`, `confidence` `atol=1e-6`, `evidence_feedback_ids`) across disguised/shifted/synthetic datasets via both Dataset Manager (`process_dataset`) and `detect.py` CLI | None |
 
 ---
@@ -68,7 +70,7 @@
 2. **Website Dataset Manager path (`FULL_CODE/app.py` -> `FULL_CODE/voice/datasets.py` -> `FULL_CODE/voice/backend.py:build`):**
    - User selects `"Original competition dataset"`, `"Alternative local directory"`, or `"Upload dataset ZIP"`.
    - `extract_dataset_zip()` validates ZIP safety (no traversal/absolute paths/symlinks) and verifies all 5 required CSVs (`feedback.csv`, `feedback_labels_train.csv`, `store_master.csv`, `issue_taxonomy.csv`, `week_calendar.csv`).
-   - `validate_dataset_dir()` checks file presence, schemas, joins, labels, and taxonomy compatibility with the trained model (never falling back to `original/` or `data/`).
+   - `validate_dataset_dir()` checks file presence, schemas, joins, labels, and taxonomy compatibility with the trained model (never falling back to the official data folder).
    - Clicking **Process Dataset** runs `process_dataset()`, which builds into an isolated directory `FULL_CODE/local_state/datasets/<slug>_<hash>/artifacts` (or `VOS_DATASETS_DIR`), invokes `voice.backend.build(..., write_submission=False, write_html=True, write_pdf=True)` (which saves `taxonomy.csv`, `feedback_enriched.csv`, `alerts_detailed.csv`, `evidence_validation.csv`, `build_audit.json`, and `reports/*.html|pdf`), writes `dataset_meta.json`, updates `st.session_state` with a unique `cache_token`, switches `active_db_path()` to a dataset-scoped `workflow.db`, and calls `st.rerun()` to refresh all dashboard views.
    - Clicking **Reset to original dataset** restores `vos_dataset_key="original"` and `FULL_CODE/artifacts/`.
 
@@ -92,7 +94,7 @@
 
 Fresh Python subprocesses (cold start, no pre-warmed `_ENGINE_CACHE` or cached predictions) were benchmarked separately for the official weekly CLI detector and the website Dataset Manager pipeline:
 
-### Official CLI Detector (`FULL_CODE/detect.py` on `original/feedback.csv`)
+### Official CLI Detector (`FULL_CODE/detect.py` on the official `feedback.csv`)
 Does `6.5s`–`18.0s` include fresh classification, model loading, aggregation, `H_final`, evidence citation, and output CSV write?
 - **YES** for `read_s`, `model_load_s` (unpickling `vos_tfidf_v1.joblib`), `classify_s` (fresh inference), `enrich_s`, `aggregate_s` (`build_cube`), `detect_s` (`H_final` `run_config`), `evidence_s` (`cite_evidence`), and `csv_write_s`.
 - **Note on `EvidenceChecker`:** `detect.py` generates valid evidence directly via `cite_evidence(cube.ev)` and does not invoke the post-hoc `EvidenceChecker` audit class (which `voice.backend.build()` runs); `EvidenceChecker` was benchmarked separately below (`0.048s`–`0.192s` total) and takes `< 0.2s`.
@@ -106,7 +108,7 @@ Does `6.5s`–`18.0s` include fresh classification, model loading, aggregation, 
 
 ### Website Dataset Manager (`process_dataset()` Cold Subprocess)
 Measured separately from single-week `detect.py` (includes validation, full classification, cube, `H_final`, `EvidenceChecker`, artifact CSVs, and paired HTML + PDF report generation):
-- **Full `original/` (`39,769` rows, `12` valid flags, `130` HTML + `130` PDF reports):** `subprocess_wall_s = 72.034s`, `wall_s = 69.879s`, `build_seconds = 69.153s` (`validate_s = 0.721s`, `classify_s = 18.197s`, `cube_s = 0.103s`, `detect_s = 0.012s`, `evidence_check_s = 0.0013s`, `reports_s = 47.788s`).
+- **Full the official data (`39,769` rows, `12` valid flags, `130` HTML + `130` PDF reports):** `subprocess_wall_s = 72.034s`, `wall_s = 69.879s`, `build_seconds = 69.153s` (`validate_s = 0.721s`, `classify_s = 18.197s`, `cube_s = 0.103s`, `detect_s = 0.012s`, `evidence_check_s = 0.0013s`, `reports_s = 47.788s`).
 - **6-week alternative subset (`8,751` rows, `0` flags, `30` HTML + `30` PDF reports):** `subprocess_wall_s = 17.312s`, `wall_s = 15.152s`, `build_seconds = 14.754s` (`validate_s = 0.394s`, `classify_s = 3.348s`, `cube_s = 0.028s`, `detect_s = 0.003s`, `evidence_check_s = 0.0006s`, `reports_s = 10.776s`).
 
 ### Protected Artefact & Submission Integrity
@@ -116,7 +118,7 @@ Unchanged before and after all code edits and tests:
 - `submission/R5_predictions.csv`: `e6c5db99fba15dcff17904e45b368cb486edc3b0bbd421e33a207312bceff9c8`
 - `submission/detector_cmd.txt`: `32d145bbb821b600e23eb147adc0134327c359b816cc6e53700b01a8f39b02a1`
 - `FULL_CODE/detect.py`: `c0855a2a3c38e3487b719f2d23b1ca10d2fb170fc739af0eab96f85abc693c17`
-- `FULL_CODE/evaluate.py`: `9735dc40de9246fb9c3f7ce99f467de228518d5277f6859b952518e44f8f39b02a1` (verified unchanged by `test_official_sources_preserved`)
+- `FULL_CODE/evaluate.py`: `9735dc40de9246fb9c3f7ce99f467de228518d5277f6859b95251a51200aaf1e` (verified unchanged by `test_official_sources_preserved`)
 
 ---
 

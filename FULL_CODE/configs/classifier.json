@@ -1,0 +1,12 @@
+{
+  "transcripts": "customer_only",
+  "expand_shorthand": false,
+  "shorthand": {
+    "frzr": "freezer",
+    "oos": "out of stock",
+    "grn": "goods received note",
+    "fefo": "first expiry first out",
+    "sm": "store manager",
+    "amc": "maintenance contract"
+  }
+}

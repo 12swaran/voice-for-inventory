@@ -1,34 +1,34 @@
 {
   "mode": "full",
   "checks": {
-    "integration": {
+    "tests": {
       "passed": true,
-      "seconds": 36.004
+      "seconds": 204.651
     },
     "offline": {
       "passed": true,
-      "seconds": 18.741
+      "seconds": 16.057
     },
     "leakage": {
       "passed": true,
-      "seconds": 38.812
+      "seconds": 35.994
     },
     "reproducibility": {
       "passed": true,
-      "seconds": 9.625
+      "seconds": 8.844
     },
     "official_evaluator": {
       "passed": true,
-      "seconds": 0.834
+      "seconds": 0.813
     }
   },
   "submission_sha256": {
-    "R5_emerging_flags.csv": "e29a4d1a64e7cd681fcea69522e4a6921b5e0a47d93a47bb8275953968c8b5e3",
-    "R5_predictions.csv": "e6c5db99fba15dcff17904e45b368cb486edc3b0bbd421e33a207312bceff9c8",
+    "R5_emerging_flags.csv": "418b723666f707d9c9c2f7b0bb4c3f72b9cc90a10e95b891dcd7082335e5a1f9",
+    "R5_predictions.csv": "8136076495f9c295a642af420f8936537e0cab068c3c86c3c13a6d678fa25f7a",
     "detector_cmd.txt": "32d145bbb821b600e23eb147adc0134327c359b816cc6e53700b01a8f39b02a1"
   },
   "reports": {
-    "html": 130,
-    "pdf": 130
+    "html": 156,
+    "pdf": 156
   }
 }

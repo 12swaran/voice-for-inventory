@@ -1,0 +1,71 @@
+{
+  "what": "Planted incidents in simulated weeks 14-26; seeds and background generator differ from the ones used for tuning",
+  "current_classifier": {
+    "first_240_worlds": {
+      "worlds": 240,
+      "incidents": 555,
+      "lead_score": 0.5692,
+      "lead_score_standard_error": 0.0182,
+      "detection_coverage": 0.8811,
+      "false_alerts_per_week_without_incidents": 2.0731,
+      "flags_per_week": 1.6304,
+      "real_background_lead_score": 0.5326,
+      "real_background_coverage": 0.8919,
+      "coverage_by_store_format": {
+        "Saffron Express": 0.9513,
+        "Saffron Hyper": 0.6379,
+        "Saffron Market": 0.939
+      }
+    },
+    "all_1440_worlds": {
+      "worlds": 1440,
+      "incidents": 3330,
+      "lead_score": 0.5854,
+      "lead_score_standard_error": 0.0071,
+      "detection_coverage": 0.8961,
+      "false_alerts_per_week_without_incidents": 1.9369,
+      "flags_per_week": 1.6286,
+      "real_background_lead_score": 0.5382,
+      "real_background_coverage": 0.8883,
+      "coverage_by_store_format": {
+        "Saffron Express": 0.9675,
+        "Saffron Hyper": 0.6945,
+        "Saffron Market": 0.9322
+      }
+    }
+  },
+  "previous_classifier": {
+    "first_240_worlds": {
+      "worlds": 240,
+      "incidents": 555,
+      "lead_score": 0.589,
+      "lead_score_standard_error": 0.0178,
+      "detection_coverage": 0.9081,
+      "false_alerts_per_week_without_incidents": 1.9712,
+      "flags_per_week": 1.5833,
+      "real_background_lead_score": 0.5569,
+      "real_background_coverage": 0.9243,
+      "coverage_by_store_format": {
+        "Saffron Express": 0.9633,
+        "Saffron Hyper": 0.7155,
+        "Saffron Market": 0.9548
+      }
+    },
+    "all_1440_worlds": {
+      "worlds": 1440,
+      "incidents": 3330,
+      "lead_score": 0.5853,
+      "lead_score_standard_error": 0.0072,
+      "detection_coverage": 0.8973,
+      "false_alerts_per_week_without_incidents": 1.9359,
+      "flags_per_week": 1.5911,
+      "real_background_lead_score": 0.5333,
+      "real_background_coverage": 0.8901,
+      "coverage_by_store_format": {
+        "Saffron Express": 0.9697,
+        "Saffron Hyper": 0.6982,
+        "Saffron Market": 0.9361
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
-  "engine_version": "1.1.0",
+  "engine_version": "1.2.0",
   "n_train": 3000,
-  "train_seconds": 22.61,
+  "train_seconds": 4.11,
   "train_weeks": [
     1,
     13
@@ -16,14 +16,18 @@
     "severity_critical": 41,
     "actionable_1": 1776
   },
-  "n_features": 45220,
+  "n_features": 42993,
   "config": {
     "features": {
       "word": true,
       "char": true,
       "emb": false,
       "meta": true,
-      "w_meta": 0.5
+      "w_meta": 0.5,
+      "text": {
+        "transcripts": "customer_only",
+        "expand_shorthand": false
+      }
     },
     "issue": {
       "model": "svm",
@@ -52,9 +56,9 @@
     ],
     "calibrate": false
   },
-  "review_margin": 0.539,
-  "trained_at": "2026-12-16 20:21:06",
-  "python": "3.12.13",
+  "review_margin": 0.618,
+  "trained_at": "2026-12-17 22:34:28",
+  "python": "3.14.10",
   "sklearn": "1.10.0",
   "numpy": "2.5.5",
   "pandas": "3.1.2"

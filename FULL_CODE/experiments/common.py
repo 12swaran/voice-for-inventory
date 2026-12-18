@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -13,10 +14,12 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "FULL_CODE"))
 from vos_classifier.metrics import summarize  # noqa: E402
 
-WORK = ROOT / "work"
+OUT = Path(os.environ.get("VOS_EXPERIMENTS_DIR") or ROOT / "FULL_CODE" / "local_state" / "experiments")   # not packaged
+WORK = OUT / "work"
 DATA = ROOT / "data"
-RESULTS = ROOT / "results"
-RESULTS.mkdir(exist_ok=True)
+RESULTS = OUT / "results"
+for _d in (WORK, RESULTS):
+    _d.mkdir(parents=True, exist_ok=True)
 RARE_MAX_TRAIN = 50       # categories with <= 50 labelled examples in weeks 1-10 are reported as "rare"
 
 

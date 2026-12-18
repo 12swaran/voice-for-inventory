@@ -9,6 +9,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .data import calendar_start
+from timestamps import local_time
 
 
 class EvidenceChecker:
@@ -17,7 +18,7 @@ class EvidenceChecker:
         self.locality = {r.store_id.upper(): r.store_name.split(" ", 2)[2].lower() for r in sm.itertuples()}
         start = calendar_start(refs)
         sid = fb["store_id"].fillna("").astype(str).str.strip().str.upper()
-        wk = (pd.to_datetime(fb["created_at"]).dt.normalize() - start).dt.days // 7
+        wk = (local_time(fb["created_at"]).dt.normalize() - start).dt.days // 7
         self.week = dict(zip(fb["feedback_id"], wk))
         self.store = dict(zip(fb["feedback_id"], sid))
         self.text = dict(zip(fb["feedback_id"], fb["text"].fillna("").astype(str).str.lower()))

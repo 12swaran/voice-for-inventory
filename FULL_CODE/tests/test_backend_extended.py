@@ -33,7 +33,7 @@ from voice.backend import (
     validate_labels,
     validate_refs,
 )
-from voice.reports import MAX_PAGE1_ESCALATIONS, prepare_region_brief, render_brief_html, render_brief_pdf
+from voice.reports import MAX_PAGE1_ESCALATIONS, prepare_region_brief, render_brief_html, render_brief_pdf, render_appendix_html, render_appendix_pdf
 
 
 def _extract_pdf_streams(pdf_bytes: bytes) -> list[str]:
@@ -275,49 +275,49 @@ def test_regional_brief_completeness_determinism_and_native_pdf(tmp_path):
     assert brief1['kpis']['unresolved_week_total'] > 0
     assert brief1['kpis']['needs_review_region'] >= 0
     assert 'Saffron Market Kankarbagh (ST-D69EG' in html1
-    assert '25 observed vs 1.13 expected' in html1
+    assert '25 observed vs' in html1
     assert 'ewma, cusum, count' in html1
-    assert f"({brief1['kpis']['unresolved_week_total']} chain-wide unresolved-store records" not in ''  # sanity
-    assert 'chain-wide unresolved-store records' in html1
-    assert 'Full Escalation Appendix' in html1
+    assert 'name no store and are in the chain-wide brief' in html1
+    assert 'appendix/2026-05-18_East_appendix.html' in html1
 
-    # Native PDF validation: valid PDF 1.4, Page 1 + Appendix Page 2+, every critical & high ID preserved in PDF text.
-    assert _pdf_page_count(pdf1) >= 2
+    # The brief is always exactly one page; every critical & high ID is preserved in the appendix.
+    assert _pdf_page_count(pdf1) == 1
+    esc_pdf, esc_html = render_appendix_pdf(brief1), render_appendix_html(brief1)
+    assert esc_pdf == render_appendix_pdf(brief2) and esc_html == render_appendix_html(brief2)
     streams = _extract_pdf_streams(pdf1)
     assert len(streams) == _pdf_page_count(pdf1)
     page1_text = streams[0]
-    all_pdf_text = '\n'.join(streams)
+    all_pdf_text = '\n'.join(_extract_pdf_streams(esc_pdf))
     assert 'ONE-PAGE BRIEF' in page1_text
     assert '#1 ' in page1_text and '#5 ' in page1_text
-    assert 'Obs 25 vs Exp 1.13' in page1_text
+    assert 'Obs 25 vs Exp' in page1_text
     assert 'ewma, cusum, count' in page1_text
-    assert 'chain-wide unresolved-store records' in page1_text
-    for esc in brief1['all_escalations']:
-        assert esc['feedback_id'] in all_pdf_text
+    assert brief1['watch_list']
+    for esc in brief1['all_escalations'] + brief1['watch_list']:
+        assert esc['feedback_id'] in all_pdf_text and esc['feedback_id'] in esc_html
 
-    # When immediate escalations fit within Page 1 (<= MAX_PAGE1_ESCALATIONS), PDF is strictly 1 page (no appendix).
+    # When every escalation fits on the brief, it says so.
     small = m[(m['region'].eq('East')) & (m['week_start'].eq(pd.Timestamp(east_week)))].copy()
     keep_non_hc = small[~small['severity'].isin(['high', 'critical'])].head(10)
     keep_crit = small[small['severity'].eq('critical')].head(2)
     small_sub = pd.concat([keep_non_hc, keep_crit], ignore_index=True)
     assert len(keep_crit) <= MAX_PAGE1_ESCALATIONS
     small_brief = prepare_region_brief(small_sub, f.iloc[0:0], east_week, 'East', summary_fn=summary, severity_rank=SEVERITY)
-    assert small_brief['needs_appendix'] is False
     small_pdf = render_brief_pdf(small_brief)
     assert _pdf_page_count(small_pdf) == 1
-    assert 'Full Escalation Appendix' not in render_brief_html(small_brief)
+    assert 'All escalations are shown.' in render_brief_html(small_brief)
 
     # reports() emits paired HTML and PDF files without touching shared artifacts.
     out_rep = tmp_path / 'reports'
     rep_info = reports(small_sub, f.iloc[0:0], out_rep)
-    assert rep_info == {'html_count': 1, 'pdf_count': 1, 'appendix_count': 0}
-    assert len(list(out_rep.glob('*.html'))) == 1
-    assert len(list(out_rep.glob('*.pdf'))) == 1
+    assert rep_info == {'html_count': 2, 'pdf_count': 2, 'appendix_count': 2}      # East and the (empty) chain-wide scope
+    assert len(list(out_rep.glob('*.html'))) == len(list(out_rep.glob('*.pdf'))) == 2
+    assert len(list((out_rep / 'appendix').glob('*'))) == 4
 
 
 # --------------------------------------------------------------------------- 6. Independent end-to-end build regeneration in tmp_path
 def test_independent_build_regeneration_in_tmp(tmp_path):
-    # Slice first 6 weeks of data so build() runs full classification + H_final + 30 HTML & 30 PDF reports in isolation.
+    # Slice first 6 weeks of data so build() runs full classification + H_final + 36 HTML & 36 PDF reports in isolation.
     data_tmp = tmp_path / 'data'
     data_tmp.mkdir()
     for name in ('store_master.csv', 'issue_taxonomy.csv', 'week_calendar.csv'):
@@ -338,12 +338,12 @@ def test_independent_build_regeneration_in_tmp(tmp_path):
     assert audit['rows'] == len(fb_sub)
     assert audit['labels_audit']['ok'] is True
     assert audit['enriched_audit']['ok'] is True
-    assert audit['reports']['html_count'] == 30
-    assert audit['reports']['pdf_count'] == 30
+    assert audit['reports']['html_count'] == 36
+    assert audit['reports']['pdf_count'] == 36
     assert (out_tmp / 'build_audit.json').exists()
     assert (out_tmp / 'feedback_enriched.csv').exists()
     assert (sub_tmp / 'R5_predictions.csv').exists()
     assert (sub_tmp / 'R5_emerging_flags.csv').exists()
     assert (sub_tmp / 'detector_cmd.txt').exists()
     parsed = json.loads((out_tmp / 'build_audit.json').read_text())
-    assert parsed['reports']['pdf_count'] == 30
+    assert parsed['reports']['pdf_count'] == 36

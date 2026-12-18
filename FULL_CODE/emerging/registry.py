@@ -65,6 +65,8 @@ def score_config(cube: Cube, cfg: dict, cache: LamCache | None = None, C=None, V
             s, a = score_config(cube, part, cache, C, V)
             thr = part[THRESH_KEY[part["det"]]]
             score = np.maximum(score, np.where(C >= part.get("min_count", 2), s / thr, 0.0))
+        if cfg.get("corroboration"):
+            score = score * corroboration_factor(cube, cfg["corroboration"])
         return score, (score >= 1.0) & (C >= mc)
     lam, ok = cache.get(**_lam_args(cfg))
     if det == "growth":
@@ -83,6 +85,13 @@ def score_config(cube: Cube, cfg: dict, cache: LamCache | None = None, C=None, V
         lam_g, ok_g = cache.get(**{**_lam_args(cfg), "guard": span - 1})
         return D.det_multiweek(cube, lam_g, ok_g, C, span=span, thr=cfg.get("thr", 3.0), min_count=mc, min_week=mw)
     raise ValueError(det)
+
+
+def corroboration_factor(cube: Cube, cfg: dict) -> np.ndarray:
+    """Optional score multiplier for cells reported through several channels in the same week (causal: same-week counts only).
+    cfg: {"staff_and_customer": m1, "two_customer_channels": m2}. Tested and switched off: docs/evidence/channel_boost.json."""
+    f = np.where(cube.CUST >= 2, cfg["two_customer_channels"], 1.0)
+    return np.where((cube.STAFF > 0) & (cube.CUST >= 1), np.maximum(f, cfg["staff_and_customer"]), f)
 
 
 def run_config(cube: Cube, cfg: dict, cache: LamCache | None = None, C=None, V=None, weeks=None, Q=None):

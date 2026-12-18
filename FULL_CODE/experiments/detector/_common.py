@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -14,9 +15,10 @@ HERE = Path(__file__).resolve().parent
 FULL_CODE = HERE.parents[1]
 ROOT = FULL_CODE.parent
 DATA = ROOT / "data"
-PACK = ROOT / "pack"
-RESULTS = ROOT / "results" / "detector"
-WORK = ROOT / "work" / "detector"
+PACK = FULL_CODE                    # the official evaluate.py is committed here
+OUT = Path(os.environ.get("VOS_EXPERIMENTS_DIR") or FULL_CODE / "local_state" / "experiments")   # not packaged
+RESULTS = OUT / "results" / "detector"
+WORK = OUT / "work" / "detector"
 RESULTS.mkdir(parents=True, exist_ok=True)
 WORK.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(FULL_CODE))
@@ -34,7 +36,7 @@ def classify_cached(data_dir: Path = DATA) -> tuple[pd.DataFrame, pd.DataFrame]:
     prediction does not depend on which other rows are present). Cache is keyed by the feedback file's hash."""
     from vos_classifier.pipeline import ClassifierPipeline
     fb = pd.read_csv(data_dir / "feedback.csv", dtype={"store_id": str})
-    key = sha(data_dir / "feedback.csv")
+    key = sha(data_dir / "feedback.csv") + "_" + sha(FULL_CODE / "trained_models" / "vos_tfidf_v1.joblib")
     cache = WORK / f"pred_{key}.pkl"          # our own locally written cache (trusted), never shipped
     if cache.exists():
         pred = pd.read_pickle(cache)

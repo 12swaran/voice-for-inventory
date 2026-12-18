@@ -192,7 +192,7 @@ def synthetic_background(template: Cube, rng: np.random.Generator, n_weeks: int 
     cube = template.copy()
     cube.C, cube.V, cube.CH = C, V.astype(float), CH.astype(float)
     cube.week_starts = [template.week_starts[0] + (k * (template.week_starts[1] - template.week_starts[0])) for k in range(n_weeks)]
-    for a in ("A", "H", "K", "NCH", "DAYS"):
+    for a in ("A", "H", "K", "NCH", "DAYS", "CUST", "STAFF"):
         setattr(cube, a, np.zeros_like(C))
     cube.ev = cube.ev.iloc[0:0]
     return cube
@@ -201,7 +201,7 @@ def synthetic_background(template: Cube, rng: np.random.Generator, n_weeks: int 
 def real_background(cube: Cube, weeks: tuple[int, int]) -> Cube:
     w0, w1 = weeks
     c = cube.copy()
-    for a in ("C", "A", "H", "K", "NCH", "DAYS"):
+    for a in ("C", "A", "H", "K", "NCH", "DAYS", "CUST", "STAFF"):
         setattr(c, a, getattr(cube, a)[:, :, w0:w1].copy())
     c.V = cube.V[:, w0:w1].copy()
     c.CH = cube.CH[:, w0:w1].copy()

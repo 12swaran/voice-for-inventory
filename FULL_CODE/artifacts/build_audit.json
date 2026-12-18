@@ -45,12 +45,20 @@
     "ok": true
   },
   "classifier": "committed_model",
+  "incidents": {
+    "operational_records": 32394,
+    "incidents": 19065,
+    "records_with_store": 27041,
+    "incidents_with_store": 13712,
+    "incidents_reported_in_several_channels": 5377,
+    "records_in_those_incidents": 16818
+  },
   "flags": 12,
   "valid_flags": 12,
   "reports": {
-    "html_count": 130,
-    "pdf_count": 130,
-    "appendix_count": 130
+    "html_count": 156,
+    "pdf_count": 156,
+    "appendix_count": 156
   },
-  "build_seconds": 64.044
+  "build_seconds": 88.972
 }

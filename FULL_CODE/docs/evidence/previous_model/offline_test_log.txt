@@ -1,0 +1,18 @@
+[PASS] network blocked 
+[PASS] model sha256 matches 53e7338707130e00
+[PASS] model loads; assets bundled engine 1.1.0 trained on 3000 labels
+[PASS] list input -> one row per text, same order 
+[PASS] DataFrame(text only) == list input 
+[PASS] classify_text works -> IT04/critical/0
+[PASS] full feedback.csv classified 39769 rows in 73.0s (544 rows/s)
+[PASS] labels valid 
+[PASS] no severity below policy floor 0
+[PASS] non-issues low + not actionable 
+[PASS] store-dependent issue without store never actionable 
+[PASS] deterministic (re-classify 3,000 shuffled rows) 
+[PASS] disguised ids/dates/data folder -> identical labels 
+[PASS] R5_predictions.csv passes README checklist 39769 rows
+[PASS] R5_predictions.csv == fresh classify() of the committed model 
+[PASS] no Hugging Face / ONNX / torch modules imported []
+peak RAM 717 MB; total test time 92.2s
+16/16 checks passed

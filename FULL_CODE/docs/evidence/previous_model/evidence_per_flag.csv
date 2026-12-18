@@ -1,0 +1,13 @@
+as_of_week_start,store_id,issue_type_id,n_cited,valid_ids_local,flag_valid_local,confident_cited,p_valid_under_true_labels_est,distinct_channels,distinct_days,cited_with_store_id,cited_by_locality
+2026-05-11,ST-D69EG,IT17,5,5,True,5,1.0,2,4,5,0
+2026-05-18,ST-D69EG,IT17,10,10,True,10,1.0,4,6,8,2
+2026-05-25,ST-BWWKH,IT30,8,8,True,7,0.9988,3,4,8,0
+2026-05-25,ST-ATCXB,IT06,2,2,True,2,0.9801,2,2,2,0
+2026-05-25,ST-1WYQW,IT05,2,2,True,2,0.9801,1,2,2,0
+2026-07-06,ST-KXEU6,IT10,4,4,True,3,0.9999,2,4,4,0
+2026-07-27,ST-KXEU6,IT10,10,10,True,10,1.0,2,4,10,0
+2026-08-10,ST-01XF3,IT04,4,4,True,3,0.9999,2,3,4,0
+2026-08-17,ST-BIOWF,IT21,5,5,True,3,0.9978,3,4,4,1
+2026-08-24,ST-01XF3,IT04,10,10,True,10,1.0,4,5,9,1
+2026-08-24,ST-DK8JZ,IT19,6,6,True,6,1.0,2,4,6,0
+2026-09-07,ST-UGHH4,IT29,4,4,True,3,0.9963,3,2,4,0

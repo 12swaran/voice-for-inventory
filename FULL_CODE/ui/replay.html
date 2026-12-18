@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<style>body{margin:0}button:focus-visible,select:focus-visible{outline:3px solid #e28b56;outline-offset:2px}</style>
+<div id="zenvo-replay" aria-label="Zenvo weekly dashboard">
+<style>
+#zenvo-replay{color-scheme:only light;--paper:#f8f8f3;--ink:#102f32;--quiet:#52696b;--line:#d9e0db;--soft:#e7efeb;--teal:#006f66;--alarm:#b1371c;--tint:#fff0e9;--r:20px;container-type:inline-size;font:14px/1.45 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.015em;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:var(--r);font-variant-numeric:tabular-nums;overflow:clip;text-align:left}
+#zenvo-replay *{box-sizing:border-box}
+#zenvo-replay [hidden]{display:none!important}
+#zenvo-replay :is(button,select){font:inherit;letter-spacing:inherit;color:inherit;margin:0;background:none;border:0;padding:0;border-radius:9px;cursor:pointer;transition:transform .28s cubic-bezier(.22,1.45,.4,1),background .22s}
+#zenvo-replay button:active{transform:scale(.96)}
+#zenvo-replay :is(h2,h3,p){margin:0;color:inherit;font-family:inherit}
+#zenvo-replay .row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#zenvo-replay .head{padding:11px 3.5%;justify-content:space-between;border-bottom:1px solid var(--line)}
+#zenvo-replay .toggle{display:flex;position:relative;isolation:isolate;padding:4px;background:var(--soft);border-radius:12px}
+#zenvo-replay .toggle:before{position:absolute;content:"";z-index:-1;background:var(--paper);inset:4px 50% 4px 4px;border-radius:9px;box-shadow:0 1px 4px #061e2319;transform:translateX(var(--tx,0));transition:transform .43s cubic-bezier(.22,1.22,.35,1)}
+#zenvo-replay .toggle button{width:104px;padding:7px 0;font-weight:600;color:var(--quiet);font-size:13px}
+#zenvo-replay .toggle [aria-pressed=true]{color:var(--teal)}
+#zenvo-replay .layout{display:grid;grid-template-columns:42fr 58fr;gap:3%;padding:22px 3.5%;align-items:stretch}
+#zenvo-replay .lead{display:flex;flex-direction:column;align-items:start;justify-content:center;gap:12px;min-width:0}
+#zenvo-replay .flag{padding:5px 10px;border-radius:7px;color:var(--teal);background:var(--soft);font-size:12px;font-weight:650}
+#zenvo-replay .alert{color:var(--alarm);background:var(--tint)}
+#zenvo-replay h2{font-size:clamp(25px,3.6cqw,38px);line-height:1.09;font-weight:690;letter-spacing:-.044em;text-wrap:balance}
+#zenvo-replay .kpi{font-size:16px;font-weight:560;line-height:1.2}
+#zenvo-replay #zcount{font-size:43px;letter-spacing:-.055em;line-height:1.05;font-weight:680}
+#zenvo-replay #zcontext{color:var(--quiet);font-size:14px;margin-top:5px}
+#zenvo-replay .owner{padding-top:14px;border-top:1px solid var(--line);width:100%}
+#zenvo-replay .owner p{color:var(--quiet);font-size:13px;margin-top:4px;line-height:1.55}
+#zenvo-replay .primary{background:var(--teal);color:var(--paper);padding:11px 18px;font-weight:620;font-size:13px;display:flex;align-items:center;justify-content:center;gap:10px}
+#zenvo-replay .primary:hover{filter:brightness(1.11)}
+#zenvo-replay .scene{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 52% 53%,#1c585b,#0b343d 65%,#0b2b35);color:#f2fffa;min-height:320px;border-radius:calc(var(--r) - 4px);display:flex;flex-direction:column;justify-content:space-between}
+#zenvo-replay .scene:before{content:"";position:absolute;inset:-20%;z-index:-1;background-image:repeating-linear-gradient(26.565deg,#b0fff015 0 1px,transparent 1px 28px),repeating-linear-gradient(-26.565deg,#b0fff015 0 1px,transparent 1px 28px);mask-image:radial-gradient(ellipse,black,transparent 78%)}
+#zenvo-replay .scTitle{padding:18px 20px 0;font-size:16px;font-weight:600;letter-spacing:-.02em;z-index:1}
+#zenvo-replay .scTitle small{display:block;font-size:12px;color:#badad7;font-weight:450;margin-top:2px}
+#zenvo-replay #zart{display:block;position:absolute;width:100%;height:calc(100% - 101px);top:59px;overflow:visible}
+#zenvo-replay .legend{padding:5px 18px 11px;font-size:12px;color:#d8ecea;z-index:1;gap:7px}
+#zenvo-replay .legend i{display:block;width:9px;height:9px;border-radius:50%;background:#7be8cf}
+#zenvo-replay .legend i.hot{background:#ff9174;margin-left:10px}
+#zenvo-replay .rail{border-top:1px solid var(--line);padding:12px 3.5% 10px}
+#zenvo-replay .railTop{justify-content:space-between;gap:12px}
+#zenvo-replay .railTop b{font-size:15px;font-weight:640}
+#zenvo-replay .railTop span{color:var(--quiet);font-size:13px}
+#zenvo-replay #zplay{background:var(--soft);color:var(--teal);padding:8px 14px;font-weight:630;font-size:13px;justify-content:center;min-width:101px}
+#zenvo-replay .weeks{display:grid;grid-template-columns:repeat(6,1fr);margin-top:3px;gap:4px}
+#zenvo-replay .weeks button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;padding:6px 0;color:var(--quiet);font-size:12px;min-width:0;line-height:1.35}
+#zenvo-replay .weeks button:hover,#zenvo-replay #zplay:hover{background:var(--soft)}
+#zenvo-replay .weeks button[aria-pressed=true]{background:var(--soft);font-weight:700;color:var(--teal)}
+#zenvo-replay .weeks button[data-alert=true][aria-pressed=true]{background:var(--tint);color:var(--alarm)}
+#zenvo-replay .weeks i{width:64%;height:3px;border-radius:4px;background:var(--line);transition:height .47s cubic-bezier(.2,.9,.32,1)}
+#zenvo-replay .weeks button[aria-pressed=true] i{background:var(--teal)}
+#zenvo-replay .weeks button[data-alert=true] i{background:#f38a68}
+#zenvo-replay .weeks b{font-weight:600}
+#zenvo-replay .drawer{border-top:1px solid var(--line);padding:20px 3.5%;font-size:13px}
+#zenvo-replay .drawer h3{font-size:17px;letter-spacing:-.025em;font-weight:650}
+#zenvo-replay .entry{padding:13px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#zenvo-replay .entry p{font-size:14px;line-height:1.5;margin-top:4px}
+#zenvo-replay .entry small{color:var(--quiet);font-size:12px}
+#zenvo-replay .pager{margin-top:16px;justify-content:space-between}
+#zenvo-replay .pager button{color:var(--teal);font-weight:600;padding:7px 12px;background:var(--soft)}
+#zenvo-replay .pager button:disabled{opacity:.4;cursor:default}
+#zenvo-replay .primary:disabled{background:var(--soft);color:var(--quiet);cursor:default}
+@container(max-width:690px){
+ #zenvo-replay .layout{display:flex;flex-direction:column-reverse;gap:19px;padding:15px}
+ #zenvo-replay .scene{min-height:clamp(299px,79cqw,353px)}
+ #zenvo-replay .lead{gap:11px}
+ #zenvo-replay .owner{padding-top:10px}
+ #zenvo-replay .scTitle{padding:13px 14px 0;font-size:15px}
+ #zenvo-replay .legend{padding:4px 12px 12px;font-size:11px}
+ #zenvo-replay .toggle button{width:86px;font-size:12px}
+ #zenvo-replay .primary{width:100%}
+ #zenvo-replay .head{padding:12px 14px}
+ #zenvo-replay .weeks{gap:1px}
+ #zenvo-replay .weeks button{font-size:11px}
+ #zenvo-replay .weeks span{width:35px}
+ #zenvo-replay #zcount{font-size:32px}
+ #zenvo-replay .railTop span{display:block}
+ #zenvo-replay .railTop b{font-size:14px}
+ #zenvo-replay .rail{padding:15px}
+ #zenvo-replay .railTop .row:first-child{display:block}
+ #zenvo-replay .railTop .row:last-child{gap:3px}
+ #zenvo-replay #zplay{min-width:76px;padding:8px 10px}
+}
+@media(prefers-reduced-motion:reduce){#zenvo-replay *{transition:none!important}}
+@media(pointer:coarse){#zenvo-replay button,#zenvo-replay select{min-height:44px}}
+
+#zenvo-replay .case{display:flex;align-items:center;gap:12px;min-width:0;flex:1;font-weight:650;color:var(--teal)}
+#zenvo-replay #zcase{flex:1;min-width:0;max-width:355px;background:var(--soft);color:var(--ink);font-size:13px;padding:9px 10px;text-overflow:ellipsis}
+#zenvo-replay .scTitle{overflow-wrap:anywhere}
+#zenvo-replay .lead{overflow-wrap:anywhere}
+#zenvo-replay #zregion{overflow-wrap:anywhere}
+#zenvo-replay #zmore{margin-left:auto;color:white;text-decoration:underline;padding:2px 5px}
+#zenvo-replay .weeks{grid-template-columns:repeat(var(--cols,6),minmax(0,1fr))}
+#zenvo-replay .weeks button[aria-pressed=true]{box-shadow:inset 0 -2px currentColor}
+#zenvo-replay .range{justify-content:space-between}
+#zenvo-replay .range button{font-size:12px;color:var(--teal);font-weight:600;padding:6px}
+#zenvo-replay .range button:disabled{opacity:.45;cursor:default}
+#zenvo-replay .weeks b{font-variant-numeric:tabular-nums}
+@container(max-width:690px){
+ #zenvo-replay .case{flex:1 1 100%;font-size:13px}
+ #zenvo-replay .toggle{width:100%}
+ #zenvo-replay .toggle button{width:50%}
+ #zenvo-replay .scene{min-height:330px}
+ #zenvo-replay #zart{height:calc(100% - 123px);top:65px}
+ #zenvo-replay .legend{gap:4px;flex-wrap:wrap}
+ #zenvo-replay .legend i.hot{margin-left:4px}
+ #zenvo-replay #zmore{padding:0}
+}
+</style>
+<div class="row head">
+ <label class="case">Issue replay<select aria-label="Choose an issue to replay" id="zcase"></select></label>
+ <div class="toggle"><button id="zstore" aria-pressed="true">Store</button><button id="zregion" aria-pressed="false">Region</button></div>
+</div>
+<div class="layout">
+ <div class="lead">
+  <div id="zflag" class="flag"></div>
+  <h2 id="zissue"></h2>
+  <div aria-live="polite"><div class="row kpi"><strong id="zcount"></strong><span id="zunit"></span></div><p id="zcontext"></p></div>
+  <div class="owner"><b id="zowner"></b><p id="zaction"></p></div>
+  <button id="zview" class="primary" aria-controls="zdrawer" aria-expanded="false"></button>
+ </div>
+ <div class="scene">
+  <div class="scTitle"><span id="zplace"></span><small id="zsub"></small></div>
+  <svg id="zart" role="img" viewBox="0 0 480 300" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+   <linearGradient id="zglass" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#176276"/><stop offset="1" stop-color="#57c8c3"/></linearGradient>
+   <linearGradient id="zside"><stop stop-color="#bad9d4"/><stop offset="1" stop-color="#70a3a6"/></linearGradient>
+   <g id="ztree">
+    <ellipse rx="11" ry="5" fill="#052f39" opacity=".35"/>
+    <path d="M0 0v-22" stroke="#7c5540" stroke-width="4"/>
+    <path d="M-11 -16Q-14 -26 -5 -42Q1 -51 7 -39Q17 -18 7 -14Q-4 -9 -11 -16" fill="#218675"/>
+    <path d="M-11 -16Q-14 -26 -5 -42Q-1 -48 2 -45Q8 -24 -7 -15Z" fill="#62d5a0"/>
+   </g>
+   <g id="zshop">
+    <path d="M-129 -7L-2 -69L129 -5V4L-1 69L-129 5Z" fill="#517e84"/>
+    <path d="M-129 -7L-2 -71L129 -6L-1 59Z" fill="#d4e6de"/>
+    <path d="M-4 45L-105 -5L-25 -51L112 -6L60 22Z" fill="#a7c7bd"/>
+    <path d="M-93 -12L-4 32L-4 -48L-93 -92Z" fill="url(#zside)"/>
+    <path d="M-4 32L83 -11V-91L-4 -48Z" fill="#f5f5df"/>
+    <g transform="matrix(1 .5 0 1 -93 -92)">
+     <path fill="#385c66" d="M8 34h70v40H8Z"/><path d="M11 37h64v34H11Z" fill="url(#zglass)"/>
+     <path d="M28 37L11 54V63L37 37M54 37L20 71H26L60 37" fill="#c3f7eb" opacity=".3"/>
+     <path d="M30 37v35M54 37v35" stroke="#375761" stroke-width="3"/>
+     <path d="M0 9h89v16H0Z" fill="#0c847e"/><path d="M0 12h89" stroke="#45cac1" stroke-width="3"/>
+    </g>
+    <g transform="matrix(1 -.5 0 1 -4 -48)">
+     <path fill="#1e505c" d="M7 33h73v45H7Z"/><path d="M10 36h67v39H10Z" fill="url(#zglass)"/>
+     <path d="M11 66H33V73H11ZM57 66H76V73H57Z" fill="#ffe2a2"/>
+     <path d="M29 36L10 55V64L38 36M77 42L57 62V53L74 36" fill="#dafff3" opacity=".4"/>
+     <path d="M34 35v42m21 -42v42m-10 -42v42" stroke="#214d56" stroke-width="2.5"/>
+     <path d="M42 55v8m6 -8v8" stroke="#e5f4f2" stroke-width="1.5"/>
+     <path d="M0 9h87v16H0Z" fill="#08766f"/>
+     <text x="43" y="21" text-anchor="middle" fill="#f1fff7" style="font:700 14px system-ui;letter-spacing:.3px">Saffron</text>
+    </g>
+    <path d="M-96 -95L-4 -49L86 -94V-85L-4 -40L-96 -86Z" fill="#9bbfba"/>
+    <path d="M-96 -95L-6 -140L86 -94L-4 -49Z" fill="#f6fff9"/>
+    <path d="M-81 -95L-6 -132L71 -94L-4 -56Z" fill="#b8d7d0"/>
+    <path d="M-81 -95L-6 -132L71 -94L63 -90L-6 -125L-74 -91Z" fill="#86b4af"/>
+    <g transform="translate(-39 -102)">
+     <path fill="#709697" d="M-17 0V10L4 20L20 12V2Z"/><path fill="#fff" d="M-17 0L-1 -8L20 2L4 10Z"/>
+     <ellipse cx="2" cy="1" rx="9" ry="4.5" fill="#65918c"/><path d="M-5 0L6 4M0 -2L9 2" stroke="#aec9c5"/>
+    </g>
+    <g id="zawning"></g>
+    <use href="#ztree" x="-103" y="-7"/><use href="#ztree" x="-83" y="3" transform="translate(-17 0) scale(.83)"/>
+    <use href="#ztree" x="100" y="-7"/>
+    <path d="M25 23L47 12L55 16L33 27Z" fill="#769795"/>
+    <path d="M25 35L60 18M32 38L67 21M39 41L74 24" stroke="#f8ffff" stroke-width="3"/>
+   </g>
+  </defs>
+  <g id="zscene"></g>
+  </svg>
+  <div class="row legend"><i></i>No alert<i class="hot"></i>Detector alert<button id="zmore" hidden></button></div>
+ </div>
+</div>
+<div class="rail">
+ <div class="row railTop"><div class="row"><b>Mentions by week</b><span id="zdate"></span></div><div class="row"><button id="zrestart" style="color:var(--teal);padding:7px;font-size:13px;font-weight:600">Replay</button><button id="zplay" class="row"></button></div></div>
+ <div class="weeks" aria-label="Weeks starting"></div>
+ <div class="row range"><button id="zback">‹ Earlier weeks</button><button id="zforward">Later weeks ›</button></div>
+</div>
+<div id="zdrawer" class="drawer" hidden>
+ <div class="row" style="justify-content:space-between"><h3 id="zevtitle"></h3><button id="zclose" aria-label="Close evidence" style="padding:5px 10px;font-size:19px">×</button></div>
+ <div id="zitems"></div>
+ <div class="row pager"><button id="zprev">Previous</button><span id="zpage"></span><button id="znext">Next</button></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('zenvo-replay'), q=s=>root.querySelector(s), z=id=>q('#z'+id)
+const {stories,groups,dates}=__DATA__
+const channels={call_centre_ticket:'Call centre',in_app:'In-app feedback',staff_shift_note:'Staff note',online_review:'Online review'}
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const last=dates.length-1, size=Math.min(6,dates.length)
+let graph,store,week,offset,handle,playing=false,regional=false,opened=false,page=0,gridPage=0
+const reports=(w,region=regional)=>graph.rows.filter(r=>r.week===w&&(region||r.store===store.id))
+const events=w=>graph.events.filter(e=>e.week===w&&(regional||e.store===store.id))
+const num=w=>reports(w).length
+const short=name=>name.replace(/^Saffron (Market|Hyper|Express) /,'')
+const local=id=>short(graph.stores.find(s=>s.id===id).name)
+function selectStory(index){
+ const story=stories[index]
+ graph=groups[story.group]
+ store=graph.stores.find(s=>s.id===story.store)
+ week=story.start
+ offset=Math.max(0,Math.min(week-4,dates.length-size))
+ regional=false
+ opened=false
+ gridPage=0
+ stop()
+ render()
+}
+const text=(id,v)=>z(id).textContent=v
+const spring='cubic-bezier(.22,1.28,.36,1)'
+function move(el,frames,ms,curve=spring){
+ if(!reduced.matches && el.animate) el.animate(frames,{duration:ms,easing:curve})
+}
+for(let i=0;i<10;i++){
+ const x=-4+i*8.7,y=-22-i*4.35
+ z('awning').insertAdjacentHTML('beforeend',`<g transform="translate(${x} ${y})"><path fill="${i%2?'#fff9db':'#18ac90'}" d="M0 0l8.8 -4.4 14 11 -8.8 4.4Z"/><path fill="${i%2?'#dfd9b7':'#00786f'}" d="M14 11l8.8 -4.4v5q-4.4 8-8.8 4.4Z"/></g>`)
+}
+q('.weeks').style.setProperty('--cols',size)
+const weeks=dates.slice(0,size).map((date,i)=>{
+ const b=document.createElement('button')
+ b.innerHTML='<b></b><i></i><span>'+date+'</span>'
+
+ b.onclick=()=>{stop();week=offset+i;render()}
+ q('.weeks').append(b)
+ return b
+})
+function storeArt(n,alarm){
+ const focus=alarm?'#ff9675':'#92f7d4'
+ const pin=n? `<g id="zpin" transform="translate(300 39)"><path d="M-46 -18H46Q57 -18 57 -7V7Q57 18 46 18H7L0 26L-7 18H-46Q-57 18 -57 7V-7Q-57 -18 -46 -18" fill="${focus}"/><text y="5" text-anchor="middle" fill="#102d33" style="font:700 15px system-ui">${n} mention${n===1?'':'s'}</text></g>`:''
+ return `<g opacity=".68" fill="none" stroke="#37666b" stroke-width="1.3"><path d="M-90 173L240 8L576 176M-90 195L240 30L576 198M-70 173L240 328L546 175M-70 150L240 305L546 152"/><path d="M-90 184L240 19L576 187M-70 162L240 317L546 164" stroke="#7ba6a1" stroke-dasharray="9 12"/></g>
+ <g transform="translate(240 200)"><ellipse rx="162" ry="71" fill="#03181d" opacity=".34" />
+ <g id="zpulse"><ellipse rx="${143+Math.min(n,25)*.9}" ry="${68+Math.min(n,25)*.5}" fill="${focus}" fill-opacity=".10" stroke="${focus}" stroke-width="1.6" opacity=".9"/></g>
+ <use href="#zshop" transform="scale(1.12)"/></g>
+ ${pin}
+ <g fill="${focus}">${Array.from({length:Math.min(n,25)},(_,i)=>`<circle class="zbead" cx="${241+Math.cos((i-12)*.095)*177}" cy="${199+Math.sin((i-12)*.095)*89}" r="3.1"/>`).join('')}</g>`
+}
+function regionArt(){
+ const start=gridPage*9
+ return graph.stores.slice(start,start+9).map(({id},i)=>{
+  const n=reports(week,true).filter(r=>r.store===id).length
+  const hot=events(week).some(e=>e.store===id)
+  const name=local(id)
+  const col=hot?'#ff9675':'#92f7d4'
+  return `<g transform="translate(${82+(i%3)*158} ${66+Math.floor(i/3)*99})">
+   <g class="zbranch"><use href="#zshop" transform="scale(.34)" opacity="${n?1:.58}"/>
+   <g transform="translate(35 -38)"><circle fill="${col}" r="14"/><text text-anchor="middle" y="5" fill="#0a2933" style="font:700 17px system-ui">${n}</text></g>
+   <text y="36" class="zlocal" text-anchor="middle" style="font:600 ${name.length>13?14:17}px system-ui" fill="${hot?col:'#e6faf8'}"></text></g></g>`
+ }).join('')
+}
+function issueName(group){
+ return group.issue==='Foreign object / contamination in product'?'Product contamination':group.issue
+}
+function paint(){
+ const alerts=events(week),alarm=alerts.length>0,n=num(week),subset=reports(week)
+ const branches=new Set(subset.map(r=>r.store)).size
+ const delta=n-num(week-1)
+ const previous=week?(delta===0?'Same as last week':Math.abs(delta)+(delta>0?' more':' fewer')+' than last week'):'Start of reporting period'
+ const repeat=graph.events.some(e=>e.week<week&&e.store===store.id)
+ const expected=alerts[0]?.expected
+ const first=alerts.find(e=>e.store===store.id)?.store??alerts[0]?.store
+ text('issue',issueName(graph))
+ text('owner','Owner · '+graph.owner)
+ text('region',graph.region+' region')
+ z('store').setAttribute('aria-pressed',!regional)
+ z('region').setAttribute('aria-pressed',regional)
+ q('.toggle').style.setProperty('--tx',regional?'100%':'0%')
+ text('place',regional?graph.region+' region':store.name)
+ text('sub',regional?(graph.stores.length>9?'Mentions by store · '+(gridPage*9+1)+'–'+Math.min(graph.stores.length,gridPage*9+9)+' of '+graph.stores.length:'Mentions by store'):[store.city,graph.region+' region'].filter(Boolean).join(', '))
+ const badge=regional?alerts.length+' store alert'+(alerts.length===1?'':'s'):repeat?'Repeat alert':'First alert'
+ text('flag',(alarm?badge:'No detector alert')+' · '+dates[week].slice(0,-5))
+ z('flag').classList.toggle('alert',alarm)
+ text('count',n)
+ const label=n===1?'mention':'mentions'
+ const comparison=expected==null?'':' vs '+(expected<.1?'<0.1':expected.toFixed(1))+' expected'
+ text('unit',label+(regional?' at '+branches+' of '+graph.stores.length+' stores':comparison))
+ text('context',regional&&alarm?subset.filter(r=>r.store===first).length+' at '+local(first):previous)
+ text('action',n?graph.step:'No mentions of this issue in the selected week.')
+ text('date','Week of '+dates[week])
+ z('art').setAttribute('aria-label',regional?graph.stores.map(s=>s.name+' '+subset.filter(r=>r.store===s.id).length).join(', '):n+' '+label+' at '+store.name)
+ z('scene').innerHTML=regional?regionArt():storeArt(n,alarm)
+ // Dataset strings are always assigned as text, never interpreted as markup.
+ z('scene').querySelectorAll('.zlocal').forEach((el,i)=>{
+  const name=short(graph.stores[gridPage*9+i].name)
+  el.textContent=name.length>16?name.slice(0,15)+'…':name
+ })
+ z('more').hidden=!regional||graph.stores.length<=9
+ text('more',(gridPage+1)*9>=graph.stores.length?'First stores':'More stores ›')
+ if(z('pin'))move(z('pin'),[{opacity:0,transform:'translate(300px, 60px)'},{opacity:1,transform:'translate(300px, 39px)'}],500)
+ if(z('pulse'))move(z('pulse'),[{opacity:0,transform:'scale(.68)'},{opacity:1,transform:'scale(1)'}],690)
+ q('#zscene').querySelectorAll('.zbead').forEach((v,i)=>move(v,[{opacity:0,transform:'translateX(-18px)'},{opacity:1,transform:'translateX(0)'}],320+i*25))
+ q('#zscene').querySelectorAll('.zbranch').forEach((v,i)=>move(v,[{opacity:.55,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],350+i*22))
+ move(z('count'),[{opacity:.25,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],310)
+ const peak=Math.max(1,...weeks.map((b,i)=>num(i+offset)))
+ weeks.forEach((b,j)=>{
+  const i=offset+j,value=num(i),alert=events(i).length>0
+  b.dataset.alert=alert
+  b.setAttribute('aria-pressed',week===i)
+  b.setAttribute('aria-label',dates[i]+', '+value+(value===1?' mention':' mentions')+(alert?', detector alert':''))
+  b.querySelector('b').textContent=value
+  b.querySelector('span').textContent=dates[i].slice(0,-5)
+  b.querySelector('i').style.height=(value?Math.max(2,value*36/peak):0)+'px'
+ })
+ q('.range').hidden=last<size
+ z('back').disabled=offset===0
+ z('forward').disabled=offset+size>last
+}
+function evidence(){
+ const subset=reports(week)
+ opened=opened&&!!subset.length
+ z('view').disabled=!subset.length
+ text('view',opened?'Hide evidence':subset.length?'View evidence ('+subset.length+')':'No mentions this week')
+ z('view').setAttribute('aria-expanded',opened)
+ z('drawer').hidden=!opened
+ if(!opened)return
+ text('evtitle','Original feedback · '+dates[week])
+ z('items').replaceChildren()
+ for(const row of subset.slice(page*3,page*3+3)){
+  const item=document.createElement('div')
+  item.className='entry'
+  const meta=document.createElement('small'),quote=document.createElement('p')
+  meta.textContent=[local(row.store),channels[row.channel]||row.channel,row.severity+' severity',row.feedback_id].join(' · ')
+  quote.textContent='“'+row.text+'”'
+  item.append(meta,quote);z('items').append(item)
+ }
+ const pages=Math.ceil(subset.length/3)
+ q('.pager').hidden=pages<2
+ text('page',(page+1)+' / '+pages)
+ z('prev').disabled=page===0;z('next').disabled=page+1>=pages
+}
+function playLabel(){
+ const advance=week<offset+size-1
+ z('restart').hidden=playing||!advance||week===offset
+ z('play').hidden=size===1
+ text('play',playing?'Ⅱ  Pause':!advance?'↻  Replay':week===offset?'▶  Play':'▶  Next week')
+}
+function render(){page=0;paint();evidence();playLabel()}
+function stop(){clearInterval(handle);playing=false;playLabel()}
+function replay(){
+ stop()
+ week=offset
+ opened=false
+ playing=true
+ render()
+ handle=setInterval(()=>{
+  week++
+  if(week===offset+size-1||events(week).length)stop()
+  render()
+ },1550)
+}
+z('play').onclick=()=>{
+ if(playing)return stop()
+ if(week===offset||week===offset+size-1)return replay()
+ week++;render()
+}
+z('restart').onclick=replay
+z('store').onclick=()=>{stop();regional=false;render()}
+z('region').onclick=()=>{
+ stop()
+ regional=true
+ gridPage=Math.floor(graph.stores.findIndex(s=>s.id===store.id)/9)
+ render()
+}
+z('more').onclick=()=>{stop();gridPage=(gridPage+1)%Math.ceil(graph.stores.length/9);paint()}
+function shift(step){
+ stop()
+ const boundary=step<0?offset-1:offset+size
+ offset=Math.max(0,Math.min(dates.length-size,offset+step))
+ week=boundary
+ render()
+}
+z('back').onclick=()=>shift(-size)
+z('forward').onclick=()=>shift(size)
+z('view').onclick=()=>{
+ stop();opened=!opened;page=0;evidence()
+ if(opened)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  const frame=window.frameElement
+  if(frame && frame.getBoundingClientRect().top+z('drawer').offsetTop>window.parent.innerHeight*.72){
+   z('drawer').scrollIntoView({block:'nearest',behavior:reduced.matches?'instant':'smooth'})
+  }
+ }))
+}
+z('close').onclick=()=>{opened=false;evidence();z('view').focus()}
+z('prev').onclick=()=>{page--;evidence()}
+z('next').onclick=()=>{page++;evidence()}
+stories.forEach((story,i)=>{
+ const group=groups[story.group]
+ const branch=group.stores.find(s=>s.id===story.store)
+ const label=short(branch.name)+' · '+issueName(group)
+ z('case').add(new Option(label,i))
+})
+z('case').hidden=stories.length===1
+z('case').onchange=()=>selectStory(z('case').selectedIndex)
+selectStory(0)
+// Streamlit measures the document against its current viewport. Explicitly
+// shrink the frame again when feedback is closed or the layout changes.
+if(window.frameElement){
+ new ResizeObserver(()=>{
+  const height=Math.ceil(root.getBoundingClientRect().height)
+  if(height>0 && window.frameElement) window.frameElement.style.height=height+'px'
+ }).observe(root)
+}
+})()
+</script>
+</div>
+</html>

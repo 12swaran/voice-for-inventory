@@ -6,15 +6,13 @@ import sys
 import zipfile
 import pandas as pd
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from freeze_hashes import differences
 from package import package
 ROOT=Path(__file__).resolve().parents[2]
 
-def test_official_sources_preserved():
-    assert (ROOT/'FULL_CODE/evaluate.py').read_bytes()==(ROOT/'original/evaluate.py').read_bytes()
-    for p in (ROOT/'FULL_CODE/emerging').glob('*.py'):
-        assert p.read_bytes()==(ROOT/'research/detector/r5_classifier/FULL_CODE/emerging'/p.name).read_bytes()
-    assert (ROOT/'FULL_CODE/detect.py').read_bytes()==(ROOT/'research/detector/r5_classifier/FULL_CODE/detect.py').read_bytes()
-    assert (ROOT/'FULL_CODE/trained_models/vos_tfidf_v1.joblib').read_bytes()==(ROOT/'research/classifier/FULL_CODE/trained_models/vos_tfidf_v1.joblib').read_bytes()
+def test_frozen_files_match_the_committed_manifest():
+    """detect.py, emerging/*.py, the model and the official evaluate.py only change together with docs/FROZEN_HASHES.json."""
+    assert differences()==[]
 
 def test_submission_contract():
     f=pd.read_csv(ROOT/'submission/R5_emerging_flags.csv');p=pd.read_csv(ROOT/'submission/R5_predictions.csv')

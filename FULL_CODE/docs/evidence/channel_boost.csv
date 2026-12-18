@@ -1,0 +1,39 @@
+split,config,mean_lead_score,detection_rate,synthetic_false_alerts_per_week,null_world_false_alerts_per_week,avg_flags_per_week
+development,H_final (no boost),0.5799,0.8973,0.774,0.8827,0.9254
+development,"boost staff x2.5 / customers x1.6, thresholds x1.0",0.6217,0.9315,2.7644,3.0,3.0
+development,"boost staff x2.5 / customers x1.6, thresholds x1.25",0.6217,0.9315,2.7639,3.0,2.9997
+development,"boost staff x2.5 / customers x1.6, thresholds x1.5",0.6211,0.9315,2.7135,2.9519,2.9648
+development,"boost staff x2.5 / customers x1.6, thresholds x2.0",0.5974,0.9081,1.7149,1.9442,1.9084
+development,"boost staff x1.6 / customers x1.3, thresholds x1.0",0.6258,0.9333,2.6952,2.95,2.9545
+development,"boost staff x1.6 / customers x1.3, thresholds x1.25",0.6098,0.9171,1.8995,2.1462,2.0592
+development,"boost staff x1.6 / customers x1.3, thresholds x1.5",0.5805,0.8955,0.9173,1.0365,1.1365
+development,"boost staff x1.6 / customers x1.3, thresholds x2.0",0.5106,0.8414,0.1846,0.2308,0.382
+development,"boost staff x1.25 / customers x1.15, thresholds x1.0",0.6123,0.9153,1.9048,2.1558,2.1652
+development,"boost staff x1.25 / customers x1.15, thresholds x1.25",0.5758,0.8937,0.6938,0.8058,0.8389
+development,"boost staff x1.25 / customers x1.15, thresholds x1.5",0.5252,0.8559,0.2375,0.2904,0.4585
+development,"boost staff x1.25 / customers x1.15, thresholds x2.0",0.4265,0.7568,0.0462,0.0538,0.2432
+development,"no boost, thresholds x0.8",0.6151,0.9135,2.0745,2.3673,2.3874
+development,"no boost, thresholds x0.9",0.5995,0.9063,1.3038,1.4519,1.6496
+"development, real background only",H_final (no boost),0.5208,0.8811,,,0.7944
+"development, real background only","boost staff x2.5 / customers x1.6, thresholds x1.0",0.5671,0.9189,,,3.0
+"development, real background only","boost staff x2.5 / customers x1.6, thresholds x1.25",0.5671,0.9189,,,3.0
+"development, real background only","boost staff x2.5 / customers x1.6, thresholds x1.5",0.5671,0.9189,,,2.9972
+"development, real background only","boost staff x2.5 / customers x1.6, thresholds x2.0",0.5468,0.9027,,,1.8444
+"development, real background only","boost staff x1.6 / customers x1.3, thresholds x1.0",0.5669,0.9135,,,2.9903
+"development, real background only","boost staff x1.6 / customers x1.3, thresholds x1.25",0.5586,0.9081,,,1.9083
+"development, real background only","boost staff x1.6 / customers x1.3, thresholds x1.5",0.5238,0.8865,,,1.1431
+"development, real background only","boost staff x1.6 / customers x1.3, thresholds x2.0",0.4632,0.8432,,,0.4181
+"development, real background only","boost staff x1.25 / customers x1.15, thresholds x1.0",0.5581,0.9081,,,2.2139
+"development, real background only","boost staff x1.25 / customers x1.15, thresholds x1.25",0.5206,0.8811,,,0.7042
+"development, real background only","boost staff x1.25 / customers x1.15, thresholds x1.5",0.4789,0.8541,,,0.5236
+"development, real background only","boost staff x1.25 / customers x1.15, thresholds x2.0",0.3852,0.7676,,,0.3431
+"development, real background only","no boost, thresholds x0.8",0.56,0.9027,,,2.5361
+"development, real background only","no boost, thresholds x0.9",0.5396,0.8919,,,1.8833
+held-out,H_final (no boost),0.5692,0.8811,1.8048,2.0731,1.6304
+held-out,"boost staff x2.5 / customers x1.6, thresholds x2.0",0.5767,0.8865,2.5913,2.8058,2.4542
+held-out,"no boost, thresholds x0.8",0.6008,0.8991,2.675,2.8981,2.7362
+held-out,"no boost, thresholds x0.9",0.588,0.8937,2.3202,2.5365,2.1135
+"held-out, real background only",H_final (no boost),0.5326,0.8919,,,0.8712
+"held-out, real background only","boost staff x2.5 / customers x1.6, thresholds x2.0",0.5576,0.9081,,,1.7692
+"held-out, real background only","no boost, thresholds x0.8",0.5704,0.9135,,,2.4192
+"held-out, real background only","no boost, thresholds x0.9",0.5521,0.9027,,,1.2721

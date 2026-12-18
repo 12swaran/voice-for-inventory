@@ -10,8 +10,8 @@ No dates, week numbers, store ids or feedback ids are hard-coded; disguised copi
 Pipeline: TF-IDF classifier (FULL_CODE/trained_models/vos_tfidf_v1.joblib, trained only on the official labels)
 -> store resolution (store_id, else exact locality in the text) -> weekly store x issue counts -> statistical
 emerging-issue score (FULL_CODE/emerging, configuration in emerging/config.py) -> at most 3 flags per week, each citing
->= 2 same-store, same-week records of the flagged issue. Method and evidence: DETECTOR_RECOMMENDATION.md.
-The previous reference detector is archived in work/archive/detect_v1_reference.py.
+>= 2 same-store, same-week records of the flagged issue. Method and evidence: FULL_CODE/docs/DETECTOR_RECOMMENDATION.md
+and FULL_CODE/docs/evidence/.
 """
 from __future__ import annotations
 

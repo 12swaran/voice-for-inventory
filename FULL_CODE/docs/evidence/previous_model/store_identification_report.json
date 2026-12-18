@@ -1,0 +1,53 @@
+{
+ "coverage_by_method": {
+  "store_id": 28770,
+  "unresolved": 7347,
+  "text_exact": 3650,
+  "text_fuzzy": 2
+ },
+ "coverage_by_channel": {
+  "call_centre_ticket": {
+   "store_id": 6614,
+   "text_exact": 32,
+   "text_fuzzy": 0,
+   "unresolved": 1834
+  },
+  "in_app": {
+   "store_id": 7342,
+   "text_exact": 2052,
+   "text_fuzzy": 1,
+   "unresolved": 3945
+  },
+  "online_review": {
+   "store_id": 6467,
+   "text_exact": 1566,
+   "text_fuzzy": 1,
+   "unresolved": 1568
+  },
+  "staff_shift_note": {
+   "store_id": 8347,
+   "text_exact": 0,
+   "text_fuzzy": 0,
+   "unresolved": 0
+  }
+ },
+ "evidence_eligible_share": 0.8152,
+ "missing_original_store_id": 10999,
+ "of_missing_ids_resolved_exact": 0.3318,
+ "of_missing_ids_fuzzy": 2,
+ "of_missing_ids_ambiguous": 0,
+ "text_resolution_check": {
+  "rows_with_store_id_and_locality_in_text": 8363,
+  "resolved_exact_from_text_alone": 8363,
+  "agree_with_store_id": 0.9999,
+  "ambiguous_from_text_alone": 0
+ },
+ "official_rule_agreement": {
+  "rows_without_store_id": 10999,
+  "official_rule_accepts_some_store": 3652,
+  "official_rule_accepts_2plus_stores": 0,
+  "ours_evidence_eligible": 3650,
+  "ours_eligible_and_official_accepts_our_store": 3650,
+  "official_accepts_but_ours_not_eligible": 2
+ }
+}

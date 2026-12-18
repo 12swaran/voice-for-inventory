@@ -3,18 +3,10 @@ from pathlib import Path
 import json,socket,tempfile,time
 import pandas as pd
 from emerging.engine import run_week
+from freeze_hashes import differences
 ROOT=Path(__file__).resolve().parent.parent
-fb=pd.read_csv(ROOT/'data/feedback.csv');p=pd.read_csv(ROOT/'submission/R5_predictions.csv');f=pd.read_csv(ROOT/'submission/R5_emerging_flags.csv')
-result={}
-for label,path,actual in [('classifier',ROOT/'research/classifier/submission/R5_predictions.csv',p),('detector',ROOT/'research/detector/r5_classifier/submission/R5_emerging_flags.csv',f)]:
-    if not path.exists():
-        result[label+'_handover_exact_match']='Not rerun: handover archive excluded from package'
-        continue
-    expected=pd.read_csv(path)
-    cols=list(actual.columns);sort=cols[:3] if label=='detector' else ['feedback_id']
-    a=actual.sort_values(sort).reset_index(drop=True);b=expected[cols].sort_values(sort).reset_index(drop=True)
-    result[label+'_handover_exact_match']=a.equals(b)
-    if not a.equals(b):result[label+'_different_rows']=int((a.astype(str)!=b.astype(str)).any(axis=1).sum()) if len(a)==len(b) else 'row count differs'
+fb=pd.read_csv(ROOT/'data/feedback.csv');f=pd.read_csv(ROOT/'submission/R5_emerging_flags.csv')
+result={'frozen_files':differences() or 'unchanged'}
 # Use an alert-bearing week; compare actual CLI engine result to the integrated run.
 week=f.as_of_week_start.iloc[0]
 original_socket=socket.socket

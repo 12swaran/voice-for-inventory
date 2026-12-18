@@ -33,7 +33,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC, LinearSVC
 
-from .features import clean_text, metadata_matrix
+from .features import metadata_matrix, model_text
 from .policy import NO_STORE_NEEDED, NON_ISSUE, SEV_ORDER, SEV_RANK, apply_policy, validate_taxonomy
 
 DEFAULT_CONFIG = {
@@ -56,7 +56,7 @@ class FeatureBuilder:
                                     max_features=300_000) if cfg.get("char") else None
 
     def fit(self, df: pd.DataFrame):
-        t = df["text"].map(clean_text)
+        t = df["text"].map(lambda x: model_text(x, self.cfg.get("text")))
         if self.word is not None:
             self.word.fit(t)
         if self.char is not None:
@@ -64,7 +64,7 @@ class FeatureBuilder:
         return self
 
     def transform(self, df: pd.DataFrame, emb: np.ndarray | None = None) -> sparse.csr_matrix:
-        t = df["text"].map(clean_text)
+        t = df["text"].map(lambda x: model_text(x, self.cfg.get("text")))
         blocks = []
         if self.word is not None:
             blocks.append(self.word.transform(t) * self.cfg.get("w_word", 1.0))

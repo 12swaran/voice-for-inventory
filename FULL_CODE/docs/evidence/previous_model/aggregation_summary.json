@@ -1,0 +1,18 @@
+{
+ "cells": 46800,
+ "nonzero_cells": 16330,
+ "operational_eligible_records": 27038,
+ "of_which_actionable": 21261,
+ "high_or_critical": 5628,
+ "critical": 257,
+ "store_weeks_without_any_feedback": 1,
+ "cells_count_ge2_per_week_mean": 233.5,
+ "cells_count_ge3_per_week_mean": 98.15384615384616,
+ "high_critical_records_marked_non_actionable": 541,
+ "store_volume_per_week_by_format": {
+  "Saffron Express": 6.41,
+  "Saffron Hyper": 48.87,
+  "Saffron Market": 16.71
+ },
+ "corr_store_volume_vs_footfall": 0.9974
+}

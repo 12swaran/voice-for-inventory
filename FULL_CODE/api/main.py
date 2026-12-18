@@ -1,0 +1,166 @@
+"""Small offline API: the weekly results as JSON, plus classification of new feedback with the committed model.
+
+    python FULL_CODE/api/main.py        ->  http://127.0.0.1:8600   (only this computer can reach it)
+
+Everything except /classify only reads files made by build.py. Nothing here retrains, writes files or uses a network.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import shutil
+import sys
+import tempfile
+import time
+from contextlib import asynccontextmanager
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+FULL_CODE = Path(__file__).resolve().parents[1]
+if str(FULL_CODE) not in sys.path:
+    sys.path.insert(0, str(FULL_CODE))
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+from voice.backend import SEVERITY, summary
+from voice.escalation import CHAIN_WIDE, brief_scope, escalation_rule, is_escalated, precision_statement
+from voice.lab import CHANNELS, classify_table
+from voice.reports import prepare_region_brief
+from vos_classifier import load_engine
+
+ART = FULL_CODE / "artifacts"
+MODEL_DATA = FULL_CODE / "trained_models" / "components"      # committed copies of the store list and the taxonomy
+log = logging.getLogger("vos.api")
+
+
+def _read(name: str, **kw) -> pd.DataFrame:
+    path = ART / name
+    if not path.is_file():
+        raise HTTPException(503, f"{name} is missing. Run: python FULL_CODE/build.py --data data")
+    return pd.read_csv(path, **kw)
+
+
+@lru_cache(maxsize=1)
+def _master() -> pd.DataFrame:
+    m = _read("feedback_enriched.csv", parse_dates=["created_at", "week_start"], low_memory=False)
+    return m.assign(scope=brief_scope(m), week=m["week_start"].dt.strftime("%Y-%m-%d"))
+
+
+@lru_cache(maxsize=1)
+def _flags() -> pd.DataFrame:
+    return _read("alerts_detailed.csv")
+
+
+@lru_cache(maxsize=1)
+def _incidents() -> pd.DataFrame:
+    return _read("incidents.csv", parse_dates=["first_seen", "last_seen"])
+
+
+def _json(df: pd.DataFrame) -> list[dict]:
+    return json.loads(df.to_json(orient="records", date_format="iso"))
+
+
+@lru_cache(maxsize=256)
+def _brief(week: str, scope: str) -> dict:
+    m = _master()
+    if week not in set(m["week"]):
+        raise HTTPException(404, f"No data for week {week}. See /weeks.")
+    if scope not in set(m["scope"]) | {CHAIN_WIDE}:
+        raise HTTPException(404, f"Unknown scope {scope}. Use one of: {', '.join(sorted(set(m['scope'])))}.")
+    return json.loads(json.dumps(prepare_region_brief(m, _flags(), week, scope, summary_fn=summary, severity_rank=SEVERITY), default=str))
+
+
+@asynccontextmanager
+async def _warm(app: FastAPI):
+    load_engine()                     # model in memory before the first request
+    if (ART / "feedback_enriched.csv").is_file():
+        _master(), _flags(), _incidents()
+    yield
+
+
+app = FastAPI(title="Voice of Store", version="1.0", docs_url=None, redoc_url=None, lifespan=_warm)   # the docs pages load scripts from the internet
+
+
+@app.middleware("http")
+async def _timing(request: Request, call_next):
+    t = time.perf_counter()
+    response = await call_next(request)
+    ms = (time.perf_counter() - t) * 1000
+    response.headers["X-Response-Time-Ms"] = f"{ms:.1f}"
+    log.info("%s %s %s %.1f ms", request.method, request.url.path, response.status_code, ms)
+    return response
+
+
+@app.get("/")
+def about() -> dict:
+    return {"name": "Voice of Store", "endpoints": ["/weeks", "/briefs/{week}/{scope}", "/incidents", "/flags", "POST /classify"],
+            "escalation_rule": escalation_rule(), "precision": precision_statement()}
+
+
+@app.get("/weeks")
+def weeks() -> dict:
+    m = _master()
+    return {"weeks": sorted(m["week"].unique()), "scopes": sorted(m["scope"].unique())}
+
+
+@app.get("/briefs/{week}/{scope}")
+def brief(week: str, scope: str) -> dict:
+    return _brief(week, scope)
+
+
+@app.get("/flags")
+def flags(week: str | None = None) -> list[dict]:
+    f = _flags()
+    return _json(f if week is None else f[f["as_of_week_start"].eq(week)])
+
+
+@app.get("/incidents")
+def incidents(store_id: str | None = None, issue_type_id: str | None = None, severity: str | None = None,
+              from_day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), limit: int = Query(100, ge=1, le=1000)) -> dict:
+    d = _incidents()
+    for col, value in (("store_id", store_id), ("issue_type_id", issue_type_id), ("severity", severity)):
+        if value is not None:
+            d = d[d[col].eq(value)]
+    if from_day is not None:
+        try:
+            d = d[d["first_seen"].ge(pd.Timestamp(from_day))]
+        except ValueError as e:
+            raise HTTPException(422, "from_day is not a valid date") from e
+    return {"total": len(d), "incidents": _json(d.sort_values(["first_seen", "incident_id"]).head(limit))}
+
+
+class Feedback(BaseModel):
+    text: str = Field(min_length=1, max_length=10_000)
+    channel: Literal[CHANNELS] | None = None
+    store_id: str | None = Field(None, max_length=40)
+    rating: float | None = Field(None, ge=1, le=5)
+
+
+@lru_cache(maxsize=1)
+def _model_data() -> tempfile.TemporaryDirectory:
+    """The committed store list and taxonomy under the file names the classifier expects."""
+    d = tempfile.TemporaryDirectory(prefix="vos_api_")        # kept by the cache, removed when the program ends
+    for src, dst in (("asset_store_master.csv", "store_master.csv"), ("asset_taxonomy.csv", "issue_taxonomy.csv"), ("asset_week_calendar.csv", "week_calendar.csv")):
+        shutil.copy(MODEL_DATA / src, Path(d.name) / dst)
+    return d
+
+
+@app.post("/classify")
+def classify(item: Feedback) -> dict:
+    """Classify one new piece of feedback. Nothing is stored."""
+    if not item.text.strip():
+        raise HTTPException(422, "text is blank")
+    row = classify_table(pd.DataFrame([item.model_dump()]), _model_data().name)
+    r = json.loads(row.to_json(orient="records"))[0]
+    keep = ("issue_type_id", "issue_type_name", "severity", "actionable", "owner_function", "store_id_inferred", "store_name", "region", "lang",
+            "review_required", "review_reason", "recommended_action")
+    return {**{k: r.get(k) for k in keep}, "escalate": bool(is_escalated(row).iloc[0])}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    uvicorn.run(app, host="127.0.0.1", port=8600, access_log=False)

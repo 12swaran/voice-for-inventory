@@ -1,0 +1,50 @@
+{
+  "worlds": {
+    "development": 240,
+    "held-out": 240
+  },
+  "channel_mix": {
+    "staff_shift_note": 0.2651,
+    "in_app": 0.262,
+    "call_centre_ticket": 0.2443,
+    "online_review": 0.2286
+  },
+  "chosen_on_development": "boost staff x2.5 / customers x1.6, thresholds x2.0",
+  "held_out": {
+    "H_final": {
+      "mean_lead_score": 0.5692,
+      "detection_rate": 0.8811,
+      "synthetic_false_alerts_per_week": 1.8048,
+      "null_world_false_alerts_per_week": 2.0731,
+      "avg_flags_per_week": 1.6304
+    },
+    "boost": {
+      "mean_lead_score": 0.5767,
+      "detection_rate": 0.8865,
+      "synthetic_false_alerts_per_week": 2.5913,
+      "null_world_false_alerts_per_week": 2.8058,
+      "avg_flags_per_week": 2.4542
+    }
+  },
+  "held_out_real_background": {
+    "H_final": {
+      "mean_lead_score": 0.5326,
+      "detection_rate": 0.8919,
+      "avg_flags_per_week": 0.8712
+    },
+    "boost": {
+      "mean_lead_score": 0.5576,
+      "detection_rate": 0.9081,
+      "avg_flags_per_week": 1.7692
+    }
+  },
+  "checks": {
+    "held-out lead score improves": true,
+    "held-out coverage improves": true,
+    "real-background lead score improves": true,
+    "false alerts on incident-free worlds <= 2 a week": false,
+    "never more than 3 flags a week": true
+  },
+  "decision": "not adopted; the option stays off",
+  "limit": "Channels of simulated incidents are drawn independently from the real channel mix. Real incidents may spread across channels differently."
+}

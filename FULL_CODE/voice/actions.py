@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from settings import load_settings
+
 # Preserved in IT01..IT30 order for backward compatibility.
 STEPS = [
     'Check queue length and available checkout capacity; review peak staffing',
@@ -83,12 +85,8 @@ _VERIFICATIONS = [
     'Audit POS scan log/weighing scale calibration and receipt',
 ]
 
-SEVERITY_SLA = {
-    'critical': 'Immediate same-day escalation',
-    'high': 'Priority 24h owner review',
-    'medium': '48h operational follow-up',
-    'low': 'Weekly operational cadence',
-}
+# Suggested product cadence per severity (configs/product.json), not company policy.
+SEVERITY_SLA = load_settings('product')['escalation']['suggested_cadence']
 
 ACTION_PLAYBOOK: dict[str, dict[str, str]] = {
     f'IT{idx:02d}': {

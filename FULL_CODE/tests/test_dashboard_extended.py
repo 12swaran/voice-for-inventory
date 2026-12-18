@@ -32,6 +32,13 @@ from voice.workflow import (
 )
 
 
+def go(at, page: str, view: str | None = None) -> None:
+    """Open a workspace and, when it has several views, one of them."""
+    at.radio(key="workspace_page").set_value(page).run(timeout=30)
+    if view:
+        [r for r in at.main.radio if r.label == "View"][0].set_value(view).run(timeout=30)
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -278,47 +285,39 @@ def test_apptest_interactive_flows_and_persistence(tmp_path, monkeypatch):
     assert not at.exception
 
     # 1. Emerging intelligence on an alert-bearing week (2026-05-11)
-    at.sidebar.radio[0].set_value("Emerging intelligence").run(timeout=30)
+    go(at, "Emerging issues")
     assert not at.exception
-    at.sidebar.selectbox[0].set_value(pd.Timestamp("2026-05-11")).run(timeout=30)
+    at.selectbox(key="report_week").set_value(pd.Timestamp("2026-05-11")).run(timeout=30)
     assert not at.exception
     assert any("17 May 2026" in c.value for c in at.caption)
-    # Save alert workflow status via form button
-    save_alert_btns = [b for b in at.button if b.label == "Save alert status"]
-    assert len(save_alert_btns) == 1
-    save_alert_btns[0].click().run(timeout=30)
-    assert not at.exception
-    assert len(get_workflow_statuses("alert", db_path=db_path)) == 1
+    # Tracking forms were removed: the warnings page only shows the warning and its messages
+    assert not [b for b in at.button if b.label == "Save alert status"]
 
     # 2. Regional intelligence with a specific region selected
-    at.sidebar.radio[0].set_value("Regional intelligence").run(timeout=30)
-    at.sidebar.selectbox[1].set_value("South").run(timeout=30)
+    go(at, "Weekly reports")
+    at.selectbox(key="region_filter").set_value("South").run(timeout=30)
     assert not at.exception
 
     # 3. Store intelligence
-    at.sidebar.radio[0].set_value("Store intelligence").run(timeout=30)
+    go(at, "Explore", "One store")
     assert not at.exception
 
     # 4. Department action centre: filter department and save feedback workflow status
-    at.sidebar.radio[0].set_value("Department action centre").run(timeout=30)
+    go(at, "Action centre", "All complaints")
     assert not at.exception
-    dept_sb = [s for s in at.selectbox if s.label == "Owning department"][0]
+    dept_sb = [s for s in at.selectbox if s.label == "Team"][0]
     dept_sb.set_value("Store Ops").run(timeout=30)
     assert not at.exception
-    save_wf_btns = [b for b in at.button if b.label == "Save workflow status"]
-    assert len(save_wf_btns) == 1
-    save_wf_btns[0].click().run(timeout=30)
-    assert not at.exception
-    assert len(get_workflow_statuses("feedback", db_path=db_path)) == 1
+    assert not [b for b in at.button if b.label == "Save workflow status"]
 
     # 5. Needs Review: filter to Serious multilingual and save an optional human correction
-    at.sidebar.selectbox[1].set_value("All regions").run(timeout=30)
-    at.sidebar.radio[0].set_value("Needs Review").run(timeout=30)
+    at.selectbox(key="region_filter").set_value("All regions").run(timeout=30)
+    go(at, "Action centre", "Needs review")
     assert not at.exception
-    rev_sb = [s for s in at.selectbox if s.label == "Review / Uncertainty"][0]
+    rev_sb = [s for s in at.selectbox if s.label == "Why it needs checking"][0]
     rev_sb.set_value("Serious multilingual (non-en high/critical)").run(timeout=30)
     assert not at.exception
-    assert any("Serious multilingual visibility" in w.value for w in at.warning)
+    assert any("not in English" in w.value for w in at.warning)
 
     corr_reason_inputs = [t for t in at.text_input if t.label == "Correction reason"]
     assert len(corr_reason_inputs) == 1
@@ -332,23 +331,67 @@ def test_apptest_interactive_flows_and_persistence(tmp_path, monkeypatch):
     assert hc.iloc[0]["correction_reason"] == "Verified Tamil safety hazard"
 
     # 6. Feedback explorer: custom date range + language/severity filters
-    at.sidebar.radio[0].set_value("Feedback explorer").run(timeout=30)
+    go(at, "Explore", "Search feedback")
     assert not at.exception
     scope_radio = [r for r in at.radio if r.label == "Date scope"][0]
     scope_radio.set_value("Custom date range").run(timeout=30)
     assert not at.exception
-    lang_ms = [ms for ms in at.multiselect if ms.label == "Language (estimated)"][0]
+    lang_ms = [ms for ms in at.multiselect if ms.label == "Language"][0]
     lang_ms.set_value(["ta"]).run(timeout=30)
-    sev_ms = [ms for ms in at.multiselect if ms.label == "Severity"][0]
+    sev_ms = [ms for ms in at.multiselect if ms.label == "How urgent"][0]
     sev_ms.set_value(["critical"]).run(timeout=30)
     assert not at.exception
 
     # 7. Evaluation & transparency reflects persisted local counts
-    at.sidebar.radio[0].set_value("Evaluation & transparency").run(timeout=30)
+    go(at, "Evaluation lab", "Method and records")
     assert not at.exception
     metric_map = {m.label: m.value for m in at.metric}
-    assert metric_map.get("Workflow items tracked") == "2"
     assert metric_map.get("Separate human annotations") == "1"
 
     # Official submission file untouched
     assert _sha256(pred_path) == pred_hash_before
+
+
+def test_responsibility_view_matches_the_evidence_files():
+    """Fault F7: precision statements and the per-language table come from the committed JSON files."""
+    import json
+    from streamlit.testing.v1 import AppTest
+    from voice.escalation import escalation_rule, load_evidence, precision_statement
+    at = AppTest.from_file(str(ROOT / "FULL_CODE" / "app.py"), default_timeout=60).run()
+    at.radio(key="workspace_page").set_value("Evaluation lab").run()
+    at.radio(key="lab_view").set_value("Scores and precision").run()
+    assert not at.exception
+    val = load_evidence("validation")
+    ins = json.loads((ROOT / "FULL_CODE" / "artifacts" / "score.json").read_text(encoding="utf-8"))
+    assert at.info[0].value == precision_statement()
+    tables = [d.value for d in at.dataframe]
+    precision = next(t for t in tables if "Marked actionable" in t)
+    assert precision["Marked actionable"].tolist()[0] == val["precision_statement"]["escalated_records"]
+    assert precision["Truly actionable"].tolist()[0] == f"{100 * val['precision_statement']['escalated_truly_actionable']:.1f}%"
+    assert precision["Test"].tolist()[-1] == "In-sample, not a generalisation estimate"
+    assert precision["Marked actionable"].tolist()[-1] == ins["precision_statement"]["escalated_records"]
+    languages = next(t for t in tables if "Language" in t)
+    assert languages["Language"].tolist() == [v["name"] for v in val["language"].values()] and len(languages) == 4
+    assert languages["Classification score"].tolist() == [f"{v['classification_score']:.3f}" for v in val["language"].values()]
+    text = " ".join(x.value for x in [*at.markdown, *at.warning])
+    assert escalation_rule() in text and "Tamil and Marathi are weaker" in text
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Primary score, out-of-fold"] == f"{load_evidence('score_oof')['primary_score']:.3f}"
+
+
+def test_chain_wide_scope_and_appendix_downloads():
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "FULL_CODE" / "app.py"), default_timeout=60).run()
+    at.selectbox(key="region_filter").set_value("Chain-wide (no store)").run()
+    at.radio(key="workspace_page").set_value("Weekly reports").run()
+    labels = [b.label for b in at.get("download_button")]
+    assert not at.exception and {"Brief (PDF)", "Brief (HTML)", "Appendix (PDF)", "Appendix (HTML)"} <= set(labels)
+
+
+def test_unsure_cutoff_shown_is_the_models_own():
+    import json
+    from pathlib import Path
+    import app
+    card = json.loads((Path(app.__file__).parent / "trained_models" / "model_card.json").read_text(encoding="utf-8"))
+    assert app._review_margin() == card["review_margin"]
+    assert "below 0.54" not in Path(app.__file__).read_text(encoding="utf-8")

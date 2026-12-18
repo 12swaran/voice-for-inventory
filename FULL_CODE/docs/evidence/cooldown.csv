@@ -1,0 +1,3 @@
+config,mean_lead_score,detection_rate,null_world_false_alerts_per_week,avg_flags_per_week
+do not repeat for 4 weeks,0.5896,0.9009,0.8663,0.9274
+do not repeat for 3 weeks,0.5896,0.9009,0.8692,0.9366

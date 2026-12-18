@@ -1,0 +1,49 @@
+{
+  "n_scored": 3000,
+  "n_missing_predictions": 0,
+  "missing_examples": [],
+  "issue_type_macro_f1": 0.939279,
+  "severity_weighted_f1": 0.954997,
+  "actionable_f1": 0.986816,
+  "classification_score": 0.955093,
+  "precision_statement": {
+    "escalated_records": 1789,
+    "escalated_truly_actionable": 0.9832,
+    "escalated_high_or_critical": 453,
+    "escalated_high_or_critical_truly_actionable": 0.9912,
+    "recall_of_true_high_or_critical": 0.9323
+  },
+  "scored_weeks": "2026-03-30..2026-06-22",
+  "n_flags_total": 12,
+  "n_flags": 4,
+  "n_flags_valid": 3,
+  "n_flags_rejected": 1,
+  "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 1
+  },
+  "flags_unknown_store": 0,
+  "avg_flags_per_week": 0.3077,
+  "flood_factor": 1.0,
+  "lead_score_raw": 0.5,
+  "lead_score": 0.5,
+  "flag_precision": 0.5,
+  "incidents": [
+    {
+      "incident_id": "EX-1",
+      "issue_type_id": "IT17",
+      "onset_week_start": "2026-04-27",
+      "naive_detect_week_start": "2026-05-18",
+      "your_first_matching_flag": "2026-05-11",
+      "lead_weeks": 1,
+      "incident_score": 0.5
+    }
+  ],
+  "primary_score": 0.773056,
+  "formula": "primary = 0.6*classification + 0.4*lead_score; classification = 0.5*macroF1(issue_type) + 0.25*weightedF1(severity) + 0.25*F1(actionable); lead_score = mean_i((clip(naive_i - team_i, -2, 4) + 2) / 6) * min(1, 3 / flags_per_week); flags_per_week = flags inside the scored 13-week half / 13",
+  "what": "Out-of-fold: 5 groups of identical texts, each predicted by a model trained on the other groups",
+  "labelled_rows": 3000
+}

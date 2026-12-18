@@ -16,6 +16,7 @@ import zipfile
 import pandas as pd
 
 from emerging.data import load_refs
+from timestamps import local_time
 from vos_classifier import load_engine
 from vos_classifier.policy import validate_taxonomy
 
@@ -33,11 +34,8 @@ REQUIRED_FILES = (
 
 
 def resolve_original_data_dir() -> Path:
-    """Return ROOT / 'data' if it contains all 5 required CSVs, else ROOT / 'original'."""
-    data_dir = ROOT / "data"
-    if data_dir.is_dir() and all((data_dir / name).is_file() for name in REQUIRED_FILES):
-        return data_dir
-    return ROOT / "original"
+    """The official CSV files live in ROOT/data (see README)."""
+    return ROOT / "data"
 
 
 def original_artifacts_dir() -> Path:
@@ -83,7 +81,7 @@ def _format_audit_messages(entries: list[dict[str, Any]]) -> list[str]:
 
 
 def validate_dataset_dir(data_dir: str | Path) -> dict[str, Any]:
-    """Strictly validate a dataset folder without falling back to data/ or original/."""
+    """Strictly validate a dataset folder without falling back to data/."""
     d = Path(data_dir)
     resolved = str(d.resolve())
     errors: list[str] = []
@@ -192,7 +190,7 @@ def validate_dataset_dir(data_dir: str | Path) -> dict[str, Any]:
     except Exception as exc:
         errors.append(f"[taxonomy:compatibility] {exc}")
 
-    created_parsed = pd.to_datetime(fb["created_at"], errors="coerce") if "created_at" in fb.columns else pd.Series(dtype="datetime64[ns]")
+    created_parsed = local_time(fb["created_at"], errors="coerce") if "created_at" in fb.columns else pd.Series(dtype="datetime64[ns]")
     valid_dates = created_parsed.dropna() if not created_parsed.empty else created_parsed
     summary = {
         "rows": int(len(fb)),
@@ -328,16 +326,16 @@ def process_dataset(
     out_dir = datasets_root() / dataset_key / "artifacts"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    _notify(0.35, "Running classifier, emerging detector, and report generator...")
     audit = build(
         data_dir,
         out_dir,
         write_submission=False,
         write_html=True,
         write_pdf=True,
+        progress_cb=lambda fraction, message: _notify(0.15 + 0.80 * fraction, message),
     )
 
-    _notify(0.90, "Writing dataset metadata...")
+    _notify(0.97, "Writing dataset metadata...")
     build_seconds = round(float(audit.get("build_seconds", time.perf_counter() - t0)), 3)
     meta = {
         "dataset_key": dataset_key,
@@ -366,3 +364,17 @@ def process_dataset(
         "build_seconds": build_seconds,
         "audit": audit,
     }
+
+
+def list_processed_datasets() -> list[dict[str, Any]]:
+    """Datasets already built on this computer (newest first), so switching back does not need a rebuild."""
+    found = []
+    for meta_path in datasets_root().glob("*/artifacts/dataset_meta.json"):
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        # detector_trace.csv is written by the current builder; older builds must be processed again.
+        if (meta_path.parent / "feedback_enriched.csv").is_file() and (meta_path.parent / "detector_trace.csv").is_file():
+            found.append({**meta, "artifacts_dir": str(meta_path.parent.resolve())})
+    return sorted(found, key=lambda d: str(d.get("created_at", "")), reverse=True)

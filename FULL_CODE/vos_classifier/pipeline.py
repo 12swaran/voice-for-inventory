@@ -25,7 +25,8 @@ Input:
 Output columns:
 * feedback_id, issue_type_id, severity, actionable
 * issue_type_name, owner_function, issue_margin (top-1 minus top-2 SVM score)
-* needs_review (issue_margin < review threshold)
+* needs_review (issue_margin < review threshold, or a safety word in a record rated low/medium under a low-floor issue)
+* safety_word (hygiene / safety / allergen / misconduct when that second reason applies, else empty)
 * lang, store_id_original, store_id_inferred, store_source, store_evidence_ok
 
 Everything runs offline on CPU. The selected engine never imports onnxruntime, tokenizers, huggingface_hub or torch.
@@ -42,13 +43,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from settings import load_settings
+
 from .features import add_basic_columns
 from .langid import detect_language
 from .model import VoSClassifier
-from .policy import validate_taxonomy
+from .policy import SEV_RANK, safety_word_family, validate_taxonomy
 from .stores import StoreResolver
 
-ENGINE_VERSION = "1.1.0"
+ENGINE_VERSION = "1.2.0"
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[1] / "trained_models" / "vos_tfidf_v1.joblib"
 
 # Final selected configuration (see FINAL_EVALUATION_REPORT.md):
@@ -68,6 +71,19 @@ FINAL_CONFIG = {
     "calibrate": False,
 }
 
+
+def _text_options() -> dict | None:
+    """Text preparation from configs/classifier.json. It is stored inside the trained model, so changing the file has an
+    effect only after `train_final.py` runs again. Evidence: docs/evidence/text_preparation.json."""
+    s = load_settings("classifier")
+    if s["transcripts"] == "full" and not s["expand_shorthand"]:
+        return None
+    return s if s["expand_shorthand"] else {"transcripts": s["transcripts"], "expand_shorthand": False}
+
+
+if _text_options():
+    FINAL_CONFIG["features"]["text"] = _text_options()
+
 # Evaluated alternative, NOT selected. Adds frozen Indic-E5-small INT8 embeddings: about +0.004 classification score on
 # official folds, tied on the independent sample. Needs the 113 MB ONNX model and roughly 10-15 min to embed 39,769 rows
 # on this CPU. Kept only so the judges' comparison can be reproduced (needs requirements-experiments.txt).
@@ -81,9 +97,9 @@ HYBRID_CONFIG = {
 }
 
 # needs_review threshold on issue_margin (top-1 minus top-2 SVM score) = 20th percentile of the margin on the official
-# weeks 11-13 validation predictions of a weeks 1-10 model (experiment 17, section D). On that validation, the flagged 20%
-# held 92% of all issue-type errors (issue accuracy 0.69 flagged vs 0.99 not flagged).
-REVIEW_MARGIN = 0.539
+# weeks 11-13 validation predictions of a weeks 1-10 model (docs/evidence/validation.json, "review_threshold"). On that
+# validation the flagged 20% held 98% of all issue-type errors (issue accuracy 0.71 flagged vs 0.998 not flagged).
+REVIEW_MARGIN = 0.618
 
 REQUIRED = ["text"]
 OPTIONAL_DEFAULTS = {"channel": None, "created_at": pd.NaT, "store_id": None, "rating": np.nan}
@@ -213,6 +229,9 @@ class ClassifierPipeline:
         owner = dict(zip(tax["issue_type_id"], tax["owner_function"]))
         name = dict(zip(tax["issue_type_id"], tax["issue_type"])) if "issue_type" in tax.columns else {}
         thr = self.meta.get("review_margin", REVIEW_MARGIN) if review_margin is None else review_margin
+        floor = tax.set_index("issue_type_id")["policy_severity_floor"].map(SEV_RANK)
+        low = pred.issue_type_id.map(floor).lt(2) & pred.severity.map(SEV_RANK).lt(2)
+        safety = safety_word_family(df.text.where(low, ""))          # labels stay as predicted; a person checks these
         return pd.DataFrame({
             "feedback_id": df.feedback_id.values,
             "issue_type_id": pred.issue_type_id.values,
@@ -221,7 +240,8 @@ class ClassifierPipeline:
             "issue_type_name": pred.issue_type_id.map(name).values,
             "owner_function": pred.issue_type_id.map(owner).values,
             "issue_margin": np.round(pred.issue_margin.values, 4),
-            "needs_review": (pred.issue_margin.values < thr).astype(int),
+            "needs_review": ((pred.issue_margin.values < thr) | safety.ne("").values).astype(int),
+            "safety_word": safety.values,
             "lang": df.lang.values,
             "store_id_original": df.store_id_original.values,
             "store_id_inferred": df.store_id_inferred.values,
@@ -275,7 +295,7 @@ class ClassifierPipeline:
             "feature_blocks_in_order": ["word_tfidf (1-2 grams)", "char_wb_tfidf (2-5 grams)", f"meta ({len(META_NAMES)} cols)"],
             "feature_weights": {"w_word": f.get("w_word", 1.0), "w_char": f.get("w_char", 1.0), "w_meta": f.get("w_meta", 1.0)},
             "word_vocab_size": len(c.fb.word.vocabulary_), "char_vocab_size": len(c.fb.char.vocabulary_), "meta_feature_names": META_NAMES,
-            "text_cleaning": "lower-case; [redacted] -> redactedtoken; 3+ repeated letters -> 2; emojis space-separated (features.clean_text)",
+            "text_options": f.get("text") or "full text", "text_cleaning": "lower-case; [redacted] -> redactedtoken; 3+ repeated letters -> 2; emojis space-separated (features.clean_text)",
             "severity": "direct SVM, then max(prediction, taxonomy policy floor), then harm rules -> critical",
             "actionable": "SVM trained only on real, routable issues (= is it specific?); non-issues -> 0; store-dependent issue with no "
                           "identifiable store -> 0",

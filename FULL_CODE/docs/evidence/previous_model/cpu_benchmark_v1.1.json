@@ -1,0 +1,39 @@
+{
+ "conditions": {
+  "machine_cpu_percent_before": 45.4,
+  "machine_cpu_percent_after": 57.0,
+  "on_battery": true,
+  "battery_percent": 58,
+  "note": "another workload (emerging-issue detector simulations) was running concurrently; absolute times are inflated"
+ },
+ "rows_interleaved": 10000,
+ "reps": 3,
+ "times_s": {
+  "v1.0": [
+   17.48,
+   16.67,
+   17.38
+  ],
+  "v1.1": [
+   16.92,
+   16.93,
+   16.71
+  ]
+ },
+ "median_s": {
+  "v1.0": 17.38,
+  "v1.1": 16.92
+ },
+ "ratio_v11_over_v10": 0.974,
+ "model_load_s": {
+  "v1.1": 1.07,
+  "v1.0": 1.0
+ },
+ "full_39769_rows_s_under_load": 63.0,
+ "full_rows_per_s_under_load": 631.0,
+ "isolated_v1.0_full_classify_s": 38.41,
+ "estimated_isolated_v1.1_full_classify_s": 37.4,
+ "peak_ram_mb": 738.0,
+ "predictions_identical_to_submission": true,
+ "model_file_mb": 6.97
+}

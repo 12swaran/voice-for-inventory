@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 from scipy import sparse
 
+from timestamps import local_time
+
 _REPEAT = re.compile(r"([a-z])\1{2,}")
 _EMOJI = re.compile("([\U0001F300-\U0001FAFF\u2600-\u27BF])")
 _REDACT = re.compile(r"\[redacted\]", re.I)
@@ -26,6 +28,34 @@ def clean_text(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+_TURN = re.compile(r"\b(agent|customer)\s*:", re.I)
+
+
+def customer_turns(t: str) -> str:
+    """What the customer said in a call transcript; any text without `Customer:` turns is returned unchanged."""
+    parts = _TURN.split(str(t))          # [before, speaker, words, speaker, words, ...]
+    said = [w.strip() for who, w in zip(parts[1::2], parts[2::2]) if who.lower() == "customer" and w.strip()]
+    return " ".join(said) or str(t)
+
+
+def model_text(t: str, options: dict | None) -> str:
+    """Text the vectorisers see. `options` is stored with the trained model; None keeps the full text as written.
+    Store resolution, evidence and quotes never use this: they always read the full original text."""
+    if not options:
+        return clean_text(t)
+    t = str(t)
+    if options["transcripts"] == "customer_only":
+        t = customer_turns(t)
+    elif options["transcripts"] == "customer_double":      # the customer's words count twice, the agent's once
+        said = customer_turns(t)
+        t = t if said == t else f"{t} {said}"
+    out = clean_text(t)
+    if options["expand_shorthand"]:                         # additive: the original word stays
+        words = set(re.findall(r"\w+", out))
+        out = " ".join([out, *(full for short, full in options["shorthand"].items() if short in words)])
+    return out
+
+
 def norm_for_dedup(t: str) -> str:
     """Aggressive normalisation used ONLY to detect duplicate / near-identical texts."""
     t = str(t).lower()
@@ -36,7 +66,7 @@ def norm_for_dedup(t: str) -> str:
 
 def add_basic_columns(df: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    df["created_at"] = pd.to_datetime(df["created_at"])
+    df["created_at"] = local_time(df["created_at"])
     start = pd.Timestamp(calendar["week_start"].min())
     df["week"] = (df["created_at"].dt.normalize() - start).dt.days // 7 + 1
     df["text"] = df["text"].fillna("").astype(str)

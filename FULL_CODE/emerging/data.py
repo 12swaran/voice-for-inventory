@@ -6,6 +6,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import config  # noqa: F401  (puts FULL_CODE on the import path)
+from timestamps import local_time
+
 NON_ISSUE_PREFIX = "NI"
 REF_FILES = ("store_master.csv", "issue_taxonomy.csv", "week_calendar.csv")
 
@@ -59,7 +62,7 @@ def enrich(fb: pd.DataFrame, pred: pd.DataFrame, refs: dict) -> pd.DataFrame:
     vos_classifier ClassifierPipeline.classify (it already carries the store-resolution columns)."""
     keep_fb = [c for c in ["feedback_id", "channel", "created_at", "store_id", "rating", "text"] if c in fb.columns]
     m = fb[keep_fb].rename(columns={"store_id": "store_id_original_raw"}).merge(pred, on="feedback_id", how="inner", validate="1:1")
-    m["created_at"] = pd.to_datetime(m["created_at"])
+    m["created_at"] = local_time(m["created_at"])
     m["store_id_resolved"] = m["store_id_inferred"]
     m["store_method"] = m["store_source"]
     m["store_confidence"] = m["store_source"].map(STORE_CONFIDENCE).fillna(0.0)

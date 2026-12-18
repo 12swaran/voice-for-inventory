@@ -1,0 +1,90 @@
+{
+  "what": "Train on official labels of weeks 1-10, score weeks 11-13; the model never saw these rows",
+  "text_preparation": {
+    "transcripts": "customer_only",
+    "expand_shorthand": false
+  },
+  "n": 734,
+  "classification_score": 0.950194,
+  "issue_type_macro_f1": 0.930634,
+  "severity_weighted_f1": 0.955115,
+  "actionable_f1": 0.984394,
+  "precision_statement": {
+    "escalated_records": 417,
+    "escalated_truly_actionable": 0.9832,
+    "escalated_high_or_critical": 102,
+    "escalated_high_or_critical_truly_actionable": 0.9902,
+    "recall_of_true_high_or_critical": 0.9265
+  },
+  "severity": {
+    "true_high_or_critical": 136,
+    "caught_as_high_or_critical": 126,
+    "true_critical": 11,
+    "caught_as_critical": 10
+  },
+  "folds": {
+    "main: weeks 1-10 -> 11-13": 0.9502,
+    "weeks 1-7 -> 8-9": 0.9079,
+    "weeks 1-9 -> 10-11": 0.9341,
+    "weeks 1-11 -> 12-13": 0.9557
+  },
+  "fold_mean": 0.937,
+  "language": {
+    "en": {
+      "n": 344,
+      "classification_score": 0.9602,
+      "name": "English",
+      "ci95": [
+        0.9349,
+        0.9741
+      ],
+      "issue_accuracy": 0.9622,
+      "high_or_critical": 59,
+      "high_or_critical_caught": 56
+    },
+    "hi": {
+      "n": 221,
+      "classification_score": 0.9654,
+      "name": "Hinglish",
+      "ci95": [
+        0.9397,
+        0.9822
+      ],
+      "issue_accuracy": 0.9548,
+      "high_or_critical": 44,
+      "high_or_critical_caught": 41
+    },
+    "ta": {
+      "n": 79,
+      "classification_score": 0.8572,
+      "name": "Tamil",
+      "ci95": [
+        0.8296,
+        0.9211
+      ],
+      "issue_accuracy": 0.8608,
+      "high_or_critical": 18,
+      "high_or_critical_caught": 16
+    },
+    "mr": {
+      "n": 90,
+      "classification_score": 0.9206,
+      "name": "Marathi",
+      "ci95": [
+        0.8786,
+        0.9587
+      ],
+      "issue_accuracy": 0.9,
+      "high_or_critical": 15,
+      "high_or_critical_caught": 13
+    }
+  },
+  "review_threshold": {
+    "issue_margin_below": 0.618,
+    "rule": "20th percentile of the margin on weeks 11-13",
+    "share_sent_to_review": 0.2003,
+    "issue_accuracy_in_review": 0.7143,
+    "issue_accuracy_outside_review": 0.9983,
+    "share_of_issue_errors_in_review": 0.9767
+  }
+}

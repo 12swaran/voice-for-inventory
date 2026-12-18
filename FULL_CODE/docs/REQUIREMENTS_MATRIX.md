@@ -1,14 +1,35 @@
-# Requirements Completion Matrix
+# Requirements matrix
 
-Cross-reference against `original/README.md` deliverables, rules, and submission checks.
+Commands and outputs for each point are in [`README_COMPLIANCE_AUDIT.md`](README_COMPLIANCE_AUDIT.md).
 
-| Requirement (`original/README.md`) | Status | Code & Artifact Evidence | Verification Tests | Genuine Limitations & Caveats |
-|---|---|---|---|---|
-| **Multi-source, multilingual classification (`issue_type_id`, `severity`, `actionable`) for all 39,769 rows** | **Done** | [FULL_CODE/vos_classifier/pipeline.py](../vos_classifier/pipeline.py), [FULL_CODE/train_final.py](../train_final.py), [FULL_CODE/trained_models/vos_tfidf_v1.joblib](../trained_models/vos_tfidf_v1.joblib), [submission/R5_predictions.csv](../../submission/R5_predictions.csv) (`39,769` rows) | `test_engine_offline.py` (`16` checks), `test_integration.py` (`test_outputs_and_aggregation`, `test_policy_floors_and_missing_history`) | Tamil/Marathi score `0.07–0.10` below English/Hinglish; small-sample critical Tamil/Marathi child-injury recall (`1/5` overall on AI-labelled sample) remains weak. |
-| **Weekly one-page brief per region (top 5 issues, evidence quotes, affected stores, trend vs last week)** | **Done** | [FULL_CODE/voice/reports.py](../voice/reports.py), [FULL_CODE/voice/backend.py](../voice/backend.py), `FULL_CODE/artifacts/reports/*.html` (`130`) & `*.pdf` (`130`) | `test_backend_extended.py` (`test_regional_brief_completeness_determinism_and_native_pdf`), `test_integration.py` (`test_outputs_and_aggregation`) | Trend uses signed `pp` delta (`+X.X pp` / `Unavailable`) rather than arrow glyphs for WinAnsi PDF safety; all 130 region-weeks append Page 2+ escalation tables when `>3` high/critical rows occur. |
-| **Routing to owning function + severity + stated escalation rules** | **Done** | [FULL_CODE/voice/actions.py](../voice/actions.py), [FULL_CODE/voice/backend.py](../voice/backend.py), [FULL_CODE/app.py](../app.py), [FULL_CODE/docs/ARCHITECTURE.md](ARCHITECTURE.md) | `test_backend_extended.py` (`test_actions_playbook_and_recommendation`, `test_management_priority_factors_and_frozen_h_final`), `test_dashboard_extended.py` | `SEVERITY_SLA` cadences (same-day / 24h / 48h / weekly) are suggested product guidance, not official company policy; recommended actions are proposed steps, not proof of execution. |
-| **Causal emerging-issue detection (`detect.py`, `detector_cmd.txt`, `>=2` evidence, `<=3` flags/wk, disguised-data safe)** | **Done** | [FULL_CODE/detect.py](../detect.py), [FULL_CODE/emerging/](../emerging/engine.py), [submission/R5_emerging_flags.csv](../../submission/R5_emerging_flags.csv) (`12` flags), [submission/detector_cmd.txt](../../submission/detector_cmd.txt) | `test_detector_leakage.py` (`4` causality tests), `test_compliance.py` (`test_submission_contract`, `test_official_sources_preserved`), `verify.py` (offline + 37-week disguised check) | Large *Hyper* stores achieved `47%` detection (`0.26` incident score) in held-out simulations; hidden planted incidents are unknown. |
-| **Official `evaluate.py` score & precision statement** | **Done** | Unmodified [FULL_CODE/evaluate.py](../evaluate.py) (`== original/evaluate.py`), [FULL_CODE/artifacts/score.json](../artifacts/score.json) (`primary_score = 0.800`) | `test_compliance.py` (`test_official_sources_preserved`) | `score.json` (`1.000` classification, `100%` actionable precision) is **in-sample** on training labels; separate weeks 11–13 validation gave `0.943` classification and `97.4%` / `97.2%` actionable precision. Hidden score unknown. |
-| **Interactive demo app & human-review separation** | **Done** | [FULL_CODE/app.py](../app.py) (`8` pages), [FULL_CODE/dashboard.py](../dashboard.py), [FULL_CODE/voice/workflow.py](../voice/workflow.py) (`local_state/workflow.db`) | `test_integration.py` (`test_dashboard_pages`), `test_dashboard_extended.py` (`6` tests incl. `AppTest` E2E) | Live layout checks at 1440/768/390 px; all eight pages audited at 768/390 px without metric clipping or horizontal overflow. Formal accessibility certification is outside scope. |
-| **Stretch goal: cross-channel incident de-duplication** | **Partial** | Cell-level multi-channel aggregation in [FULL_CODE/emerging/cube.py](../emerging/cube.py) & [FULL_CODE/voice/backend.py](../voice/backend.py) (`channels` count, 4-week flag suppression) | Covered by `test_backend_extended.py` (`aggregate`) | Record-level semantic deduplication collapsing two reports across channels into one record is **not** implemented. |
-| **Deterministic ZIP packaging, exclusions, manifest, fresh-git-clone support** | **Done** | [FULL_CODE/package.py](../package.py) (`--from-git`, `--require-clean`, `verify_archive`, `PACKAGE_MANIFEST.json`), [.gitignore](../../.gitignore) | `test_compliance.py` (`test_package_determinism_and_exclusions`), `test_package_extended.py` (`5` tests incl. temp git repo) | A local release commit and clean-clone archive are prepared after verification; replace the placeholder with the registered team ID. |
+## Official requirements
+
+| Requirement | Status | Where | Tests |
+|---|---|---|---|
+| Issue type, severity and actionable for all 39,769 records | Done | `submission/R5_predictions.csv`, `FULL_CODE/vos_classifier/` | `test_integration.py`, `test_engine_offline.py` |
+| One-page brief per region per week: top five, quotes, stores, trend arrow | Done | `FULL_CODE/voice/reports.py`, `FULL_CODE/artifacts/reports/` | `test_briefs.py` |
+| Routing to an owner, severity, stated escalation rule | Done | `FULL_CODE/voice/escalation.py`, `FULL_CODE/voice/actions.py` | `test_briefs.py`, `test_repository.py` |
+| Emerging issues without future data, at least 2 records each, at most 3 a week | Done | `FULL_CODE/detect.py`, `submission/R5_emerging_flags.csv` | `test_detector_leakage.py`, `test_timestamps.py`, `FULL_CODE/verify.py` |
+| Official score and precision statement | Done | `FULL_CODE/artifacts/score.json`, `FULL_CODE/docs/evidence/score_oof.json` | `test_repository.py`, `test_dashboard_extended.py` |
+| Stretch goal: the same incident from several channels appears once | Done by rule (store, issue, 7 days); not proof that it is one event | `FULL_CODE/voice/incidents.py` | `test_incidents.py` |
+| Offline, CPU only, no paid service | Done | whole repository | `test_engine_offline.py`, `test_api.py` |
+| ZIP with the allowed layout | Done, except the team ID | `FULL_CODE/package.py` | `test_package_extended.py`, `test_compliance.py` |
+| Participant Coding Guidelines | **Not verified**: the document was not available | | |
+
+## Planned Phase-0 features
+
+The feature catalog itself was not available. Features 2 and 4 are listed by what the team's fix list says about them.
+
+| Feature | Status | Reason and evidence |
+|---|---|---|
+| 1. Keep only the customer's lines in call transcripts | Done | Better on held-out weeks: 0.943 to 0.950 ([evidence](evidence/text_preparation.json)) |
+| 1. Expand staff shorthand | Deviated: built, off | It lowered the score ([evidence](evidence/text_preparation.json)) |
+| 2. Multilingual classification with company severity minimums | Done | [evidence](evidence/validation.json) |
+| 3. Safety words lock severity to high | Deviated: such records go to Needs review | Only 5 of 34 such labelled records were truly serious ([evidence](evidence/safety_word_audit.json)) |
+| 4. Early warning, 3-week repeat limit, footfall normalisation | Deviated: 4 weeks, expected counts | [ARCHITECTURE.md, section 3](ARCHITECTURE.md) |
+| 5. Higher score when channels agree | Deviated: built, off | Too many false alerts ([evidence](evidence/channel_boost.json)) |
+| 6. Unified incident card | Done | Website, Action centre |
+| 7. One-page brief with trend arrows | Done | `FULL_CODE/voice/reports.py` |
+| 8. Responsibility view with precision and languages | Done | Website, Evaluation lab, "Scores and precision" |
+| Settings files, `run_all.py`, API | Done | `FULL_CODE/configs/`, `FULL_CODE/run_all.py`, `FULL_CODE/api/main.py` |
+| Gate: local score of at least 0.80 | **Not met honestly** | 0.773 out-of-fold; 0.800 only in-sample |

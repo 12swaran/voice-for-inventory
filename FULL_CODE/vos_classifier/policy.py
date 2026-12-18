@@ -51,6 +51,29 @@ PHYSICAL_ASSAULT = re.compile(
     r"\b(?:grabbed\b|haath pakad\w*|dhakka (?:dil\w*|mar\w*|maara)\b|thalli\s?vitt\w*|adichaa?n\w*|maarl[ae]\b)", re.I)
 
 
+# Words that mention a safety, hygiene, allergen or misconduct topic (English, Hinglish, Tamil, Marathi). A mention is weaker
+# evidence than the harm cues above, so it never changes a label: it only sends a low/medium record to Needs Review.
+# Decision and numbers: docs/evidence/safety_word_audit.json.
+SAFETY_WORDS = {
+    "hygiene": re.compile(r"\b(?:cockroach\w*|rat|rats|rodent\w*|chuh[ae]\w*|jhurale?|jhural|undir|elis?|karappaan\w*|keed[ae]|kide|poochi\w*|puzhu\w*|"
+                          r"insects?|worms?|maggots?|flies|pests?|droppings?|mould\w*|mold|moldy|fungus|bhurshi|badbu|sadl[ae]\w*)\b", re.I),
+    "safety": re.compile(r"\b(?:slipp\w*|fisal\w*|ghasr\w*|vazhukk\w*|wet floor|exposed wir\w*|loose wir\w*|shock|short circuit|sparks?|fire exit|"
+                         r"cordon\w*|hazard\w*|unsafe|khatarn\w*|dhok[ae]dayak|aabathu|injur\w*|chot|jakham\w*|kaayam|adi pat\w*)\b", re.I),
+    "allergen": re.compile(r"\b(?:allerg\w*|peanuts?(?! butter)|gluten|nuts? free|moongfali|shengdan\w*|nilakadalai|verkadalai)\b", re.I),
+    "misconduct": re.compile(r"\b(?:abus\w*|gaali\w*|gali di|shivi\w*|harass\w*|threat\w*|dhamk\w*|molest\w*|misbehav\w*|batta?me+z\w*|badtameez\w*|"
+                             r"cheat\w*|dhokha|fasavn\w*|yemaath\w*|mirat\w*)\b", re.I),
+}
+
+
+def safety_word_family(texts: pd.Series) -> pd.Series:
+    """First matching family of SAFETY_WORDS per text, '' when none matches."""
+    t = texts.fillna("").astype(str)
+    out = pd.Series("", index=t.index, dtype=object)
+    for family, pattern in SAFETY_WORDS.items():
+        out[out.eq("") & t.str.contains(pattern)] = family
+    return out
+
+
 def validate_taxonomy(
     taxonomy: pd.DataFrame,
     expected_issue_ids=None,

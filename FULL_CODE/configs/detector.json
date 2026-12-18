@@ -1,0 +1,49 @@
+{
+  "name": "H_final_ewma+cusum+week",
+  "count_mode": "all",
+  "det": "hybrid",
+  "parts": [
+    {
+      "det": "ewma",
+      "norm": "expected",
+      "window": 12,
+      "guard": 0,
+      "prior_m": 100.0,
+      "chain": "both",
+      "alpha": 0.3,
+      "L": 6.0,
+      "min_week": 4
+    },
+    {
+      "det": "cusum",
+      "norm": "expected",
+      "window": 12,
+      "guard": 0,
+      "prior_m": 100.0,
+      "chain": "both",
+      "rho": 3.0,
+      "h": 7.0,
+      "min_week": 4
+    },
+    {
+      "det": "count",
+      "dist": "poisson",
+      "norm": "expected",
+      "window": 12,
+      "guard": 0,
+      "prior_m": 100.0,
+      "chain": "both",
+      "thr": 6.0,
+      "min_week": 4
+    }
+  ],
+  "min_week": 4,
+  "min_count": 2,
+  "corroboration": null,
+  "select": {
+    "k": 3,
+    "min_evidence": 2,
+    "suppress_weeks": 4,
+    "worsen": 2.0
+  }
+}

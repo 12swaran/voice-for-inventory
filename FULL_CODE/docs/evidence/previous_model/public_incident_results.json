@@ -1,0 +1,1846 @@
+{
+ "rows": [
+  {
+   "method": "A1_original_baseline (keyword classifier + baseline detector)",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 0.579052,
+   "primary_score_train": 0.480764,
+   "detector_runtime_s": 42.074,
+   "normalisation": "raw count"
+  },
+  {
+   "method": "A2_exact_baseline_code_our_classifier",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 1.473,
+   "normalisation": "raw count"
+  },
+  {
+   "method": "A2_baseline_rule_our_classifier",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.448,
+   "normalisation": "-",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.75,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 1,
+     "score": 0.6,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk7": {
+     "count": 5,
+     "score": 4.5,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 22,
+     "score": 12.71,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "A3_baseline_rule_all_evidence_rows",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 3.884,
+   "normalisation": "-",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.75,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.6,
+     "rank_among_cells_with_2plus": 23
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.9,
+     "rank_among_cells_with_2plus": 5
+    },
+    "wk8": {
+     "count": 25,
+     "score": 13.38,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "B_growth_raw_x3",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 3.679,
+   "normalisation": "raw",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 1.6,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.86,
+     "rank_among_cells_with_2plus": 16
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.27,
+     "rank_among_cells_with_2plus": 5
+    },
+    "wk8": {
+     "count": 25,
+     "score": 10.71,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "B_growth_expected_x3",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.923,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 4.087,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 1.77,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 3.0,
+     "rank_among_cells_with_2plus": 9
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.76,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 12.22,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "B_growth_expected_x4",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 7,
+   "avg_flags_per_week_1_13": 0.5385,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 7,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 1.231,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 4.159,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 1.77,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 3.0,
+     "rank_among_cells_with_2plus": 9
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.76,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 12.22,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "C_z_raw_abs",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 3.888,
+   "normalisation": "raw",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.75,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.6,
+     "rank_among_cells_with_2plus": 23
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.9,
+     "rank_among_cells_with_2plus": 5
+    },
+    "wk8": {
+     "count": 25,
+     "score": 13.38,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "C_z_frate_abs",
+   "public_first_valid_flag": null,
+   "public_lead_weeks": -2,
+   "public_incident_score": 0.0,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.0,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.6,
+   "detector_runtime_s": 4.09,
+   "normalisation": "frate",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 3.62,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.93,
+     "rank_among_cells_with_2plus": 49
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.09,
+     "rank_among_cells_with_2plus": 39
+    },
+    "wk8": {
+     "count": 25,
+     "score": 6.19,
+     "rank_among_cells_with_2plus": 11
+    }
+   }
+  },
+  {
+   "method": "C_z_frate_poisson",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 3.75,
+   "normalisation": "frate",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 1.73,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.93,
+     "rank_among_cells_with_2plus": 49
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.09,
+     "rank_among_cells_with_2plus": 29
+    },
+    "wk8": {
+     "count": 25,
+     "score": 6.19,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "C_z_footfall_poisson",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 4.173,
+   "normalisation": "footfall",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 1.5,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 4.11,
+     "rank_among_cells_with_2plus": 17
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.9,
+     "rank_among_cells_with_2plus": 15
+    },
+    "wk8": {
+     "count": 25,
+     "score": 13.38,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "C_z_smoothed_poisson",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 1,
+   "avg_flags_per_week_1_13": 0.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 1,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 0.385,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 3.973,
+   "normalisation": "smoothed",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.18,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 1.1,
+     "rank_among_cells_with_2plus": 16
+    },
+    "wk7": {
+     "count": 5,
+     "score": 1.26,
+     "rank_among_cells_with_2plus": 7
+    },
+    "wk8": {
+     "count": 25,
+     "score": 7.31,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "D_ewma_a0.3_L3",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.778,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 1.74,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 4.5,
+     "rank_among_cells_with_2plus": 7
+    },
+    "wk7": {
+     "count": 5,
+     "score": 7.23,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 10.77,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "D_ewma_a0.5_L3",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.698,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 2.11,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 5.04,
+     "rank_among_cells_with_2plus": 8
+    },
+    "wk7": {
+     "count": 5,
+     "score": 7.46,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 10.66,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "E_cusum_rho2_h3",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 25,
+   "avg_flags_per_week_1_13": 1.9231,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 25,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.915,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.56,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.31,
+     "rank_among_cells_with_2plus": 15
+    },
+    "wk7": {
+     "count": 5,
+     "score": 5.18,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 16.2,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "E_cusum_rho4_h3",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 4.052,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 1.0,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 4.16,
+     "rank_among_cells_with_2plus": 7
+    },
+    "wk7": {
+     "count": 5,
+     "score": 5.14,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 31.27,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_poisson_raw",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 25,
+   "avg_flags_per_week_1_13": 1.9231,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 25,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.846,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 4.085,
+   "normalisation": "raw",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.66,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.1,
+     "rank_among_cells_with_2plus": 24
+    },
+    "wk7": {
+     "count": 5,
+     "score": 2.77,
+     "rank_among_cells_with_2plus": 11
+    },
+    "wk8": {
+     "count": 25,
+     "score": 21.91,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_poisson_frate",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 26,
+   "avg_flags_per_week_1_13": 2.0,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 26,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.846,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 3.87,
+   "normalisation": "frate",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.89,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 1.94,
+     "rank_among_cells_with_2plus": 28
+    },
+    "wk7": {
+     "count": 5,
+     "score": 2.57,
+     "rank_among_cells_with_2plus": 11
+    },
+    "wk8": {
+     "count": 25,
+     "score": 19.46,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_poisson_footfall",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 23,
+   "avg_flags_per_week_1_13": 1.7692,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 23,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.615,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.875,
+   "normalisation": "footfall",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.72,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.44,
+     "rank_among_cells_with_2plus": 13
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.48,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 25.82,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_poisson_smoothed",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 21,
+   "avg_flags_per_week_1_13": 1.6154,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 21,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.692,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.852,
+   "normalisation": "smoothed",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.68,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.47,
+     "rank_among_cells_with_2plus": 11
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.64,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 26.87,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_poisson_expected",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 23,
+   "avg_flags_per_week_1_13": 1.7692,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 23,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.692,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.816,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.92,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.31,
+     "rank_among_cells_with_2plus": 11
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.42,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 24.36,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_nb_expected",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 18,
+   "avg_flags_per_week_1_13": 1.3846,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 18,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.462,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.922,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.92,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.18,
+     "rank_among_cells_with_2plus": 11
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.02,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 15.72,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_binom_expected",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 21,
+   "avg_flags_per_week_1_13": 1.6154,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 21,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.538,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.863,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.88,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.2,
+     "rank_among_cells_with_2plus": 11
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.16,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 20.04,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "G_poisson_chain",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 21,
+   "avg_flags_per_week_1_13": 1.6154,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 21,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.538,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.866,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.92,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 1.91,
+     "rank_among_cells_with_2plus": 20
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.42,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 24.36,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "G_poisson_region",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 23,
+   "avg_flags_per_week_1_13": 1.7692,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 23,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.538,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 4.416,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.92,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.31,
+     "rank_among_cells_with_2plus": 10
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.42,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 24.36,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "G_poisson_both",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 21,
+   "avg_flags_per_week_1_13": 1.6154,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 21,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.462,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.748,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.92,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 1.91,
+     "rank_among_cells_with_2plus": 19
+    },
+    "wk7": {
+     "count": 5,
+     "score": 3.42,
+     "rank_among_cells_with_2plus": 2
+    },
+    "wk8": {
+     "count": 25,
+     "score": 24.36,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "H_hybrid_week+2wk+cusum",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 27,
+   "avg_flags_per_week_1_13": 2.0769,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 27,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 3.0,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.683,
+   "normalisation": "-",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.0,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 0.8,
+     "rank_among_cells_with_2plus": 15
+    },
+    "wk7": {
+     "count": 5,
+     "score": 1.87,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 8.12,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "H_hybrid_week+2wk",
+   "public_first_valid_flag": "2026-05-11",
+   "public_lead_weeks": 1,
+   "public_incident_score": 0.5,
+   "flags_weeks_1_13": 22,
+   "avg_flags_per_week_1_13": 1.6923,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.5,
+   "valid_flags_1_13": 22,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.615,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.8,
+   "detector_runtime_s": 3.891,
+   "normalisation": "-",
+   "incident_cell": {
+    "wk5": {
+     "count": 1,
+     "score": 0.0,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 0.7,
+     "rank_among_cells_with_2plus": 18
+    },
+    "wk7": {
+     "count": 5,
+     "score": 1.55,
+     "rank_among_cells_with_2plus": 1
+    },
+    "wk8": {
+     "count": 25,
+     "score": 8.12,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  },
+  {
+   "method": "F_poisson_expected_ACTIONABLE_ONLY",
+   "public_first_valid_flag": "2026-05-18",
+   "public_lead_weeks": 0,
+   "public_incident_score": 0.333333,
+   "flags_weeks_1_13": 23,
+   "avg_flags_per_week_1_13": 1.7692,
+   "flood_factor_1_13": 1.0,
+   "lead_score_1_13": 0.333333,
+   "valid_flags_1_13": 23,
+   "rejected_flags_1_13": 0,
+   "avg_flags_per_week_14_26": 2.462,
+   "classification_score_train": 1.0,
+   "primary_score_train": 0.733333,
+   "detector_runtime_s": 3.634,
+   "normalisation": "expected",
+   "incident_cell": {
+    "wk5": {
+     "count": 0,
+     "score": 0.0,
+     "rank_among_cells_with_2plus": null
+    },
+    "wk6": {
+     "count": 3,
+     "score": 2.87,
+     "rank_among_cells_with_2plus": 4
+    },
+    "wk7": {
+     "count": 3,
+     "score": 1.78,
+     "rank_among_cells_with_2plus": 26
+    },
+    "wk8": {
+     "count": 23,
+     "score": 24.18,
+     "rank_among_cells_with_2plus": 1
+    }
+   }
+  }
+ ],
+ "details": {
+  "A1": {
+   "n_scored": 3000,
+   "n_missing_predictions": 0,
+   "missing_examples": [],
+   "issue_type_macro_f1": 0.559005,
+   "severity_weighted_f1": 0.447502,
+   "actionable_f1": 0.750696,
+   "classification_score": 0.579052,
+   "precision_statement": {
+    "escalated_records": 2175,
+    "escalated_truly_actionable": 0.6818,
+    "escalated_high_or_critical": 337,
+    "escalated_high_or_critical_truly_actionable": 0.7685,
+    "recall_of_true_high_or_critical": 0.4349
+   },
+   "scored_weeks": "2026-03-30..2026-06-22",
+   "n_flags_total": 66,
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "n_flags_rejected": 0,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "flags_unknown_store": 0,
+   "avg_flags_per_week": 2.0769,
+   "flood_factor": 1.0,
+   "lead_score_raw": 0.333333,
+   "lead_score": 0.333333,
+   "flag_precision": 0.037,
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "primary_score": 0.480764,
+   "formula": "primary = 0.6*classification + 0.4*lead_score; classification = 0.5*macroF1(issue_type) + 0.25*weightedF1(severity) + 0.25*F1(actionable); lead_score = mean_i((clip(naive_i - team_i, -2, 4) + 2) / 6) * min(1, 3 / flags_per_week); flags_per_week = flags inside the scored 13-week half / 13"
+  },
+  "A2_exact": {
+   "n_scored": 3000,
+   "n_missing_predictions": 0,
+   "missing_examples": [],
+   "issue_type_macro_f1": 1.0,
+   "severity_weighted_f1": 1.0,
+   "actionable_f1": 1.0,
+   "classification_score": 1.0,
+   "precision_statement": {
+    "escalated_records": 1776,
+    "escalated_truly_actionable": 1.0,
+    "escalated_high_or_critical": 448,
+    "escalated_high_or_critical_truly_actionable": 1.0,
+    "recall_of_true_high_or_critical": 1.0
+   },
+   "scored_weeks": "2026-03-30..2026-06-22",
+   "n_flags_total": 66,
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "n_flags_rejected": 0,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "flags_unknown_store": 0,
+   "avg_flags_per_week": 2.0769,
+   "flood_factor": 1.0,
+   "lead_score_raw": 0.5,
+   "lead_score": 0.5,
+   "flag_precision": 0.0741,
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "primary_score": 0.8,
+   "formula": "primary = 0.6*classification + 0.4*lead_score; classification = 0.5*macroF1(issue_type) + 0.25*weightedF1(severity) + 0.25*F1(actionable); lead_score = mean_i((clip(naive_i - team_i, -2, 4) + 2) / 6) * min(1, 3 / flags_per_week); flags_per_week = flags inside the scored 13-week half / 13"
+  },
+  "A2_baseline_rule_our_classifier": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.5
+  },
+  "A3_baseline_rule_all_evidence_rows": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.333333
+  },
+  "B_growth_raw_x3": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.333333
+  },
+  "B_growth_expected_x3": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.5
+  },
+  "B_growth_expected_x4": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 7,
+   "n_flags_valid": 7,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 0.5385,
+   "lead_score": 0.333333
+  },
+  "C_z_raw_abs": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.333333
+  },
+  "C_z_frate_abs": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": null,
+     "lead_weeks": -2,
+     "incident_score": 0.0
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.0
+  },
+  "C_z_frate_poisson": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.333333
+  },
+  "C_z_footfall_poisson": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.333333
+  },
+  "C_z_smoothed_poisson": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 1,
+   "n_flags_valid": 1,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 0.0769,
+   "lead_score": 0.333333
+  },
+  "D_ewma_a0.3_L3": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.5
+  },
+  "D_ewma_a0.5_L3": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.5
+  },
+  "E_cusum_rho2_h3": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 25,
+   "n_flags_valid": 25,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.9231,
+   "lead_score": 0.5
+  },
+  "E_cusum_rho4_h3": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.5
+  },
+  "F_poisson_raw": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 25,
+   "n_flags_valid": 25,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.9231,
+   "lead_score": 0.333333
+  },
+  "F_poisson_frate": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 26,
+   "n_flags_valid": 26,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0,
+   "lead_score": 0.333333
+  },
+  "F_poisson_footfall": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 23,
+   "n_flags_valid": 23,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.7692,
+   "lead_score": 0.5
+  },
+  "F_poisson_smoothed": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 21,
+   "n_flags_valid": 21,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.6154,
+   "lead_score": 0.5
+  },
+  "F_poisson_expected": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 23,
+   "n_flags_valid": 23,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.7692,
+   "lead_score": 0.5
+  },
+  "F_nb_expected": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 18,
+   "n_flags_valid": 18,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.3846,
+   "lead_score": 0.5
+  },
+  "F_binom_expected": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 21,
+   "n_flags_valid": 21,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.6154,
+   "lead_score": 0.5
+  },
+  "G_poisson_chain": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 21,
+   "n_flags_valid": 21,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.6154,
+   "lead_score": 0.5
+  },
+  "G_poisson_region": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 23,
+   "n_flags_valid": 23,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.7692,
+   "lead_score": 0.5
+  },
+  "G_poisson_both": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 21,
+   "n_flags_valid": 21,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.6154,
+   "lead_score": 0.5
+  },
+  "H_hybrid_week+2wk+cusum": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 27,
+   "n_flags_valid": 27,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 2.0769,
+   "lead_score": 0.5
+  },
+  "H_hybrid_week+2wk": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-11",
+     "lead_weeks": 1,
+     "incident_score": 0.5
+    }
+   ],
+   "n_flags": 22,
+   "n_flags_valid": 22,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.6923,
+   "lead_score": 0.5
+  },
+  "F_poisson_expected_ACTIONABLE_ONLY": {
+   "incidents": [
+    {
+     "incident_id": "EX-1",
+     "issue_type_id": "IT17",
+     "onset_week_start": "2026-04-27",
+     "naive_detect_week_start": "2026-05-18",
+     "your_first_matching_flag": "2026-05-18",
+     "lead_weeks": 0,
+     "incident_score": 0.333333
+    }
+   ],
+   "n_flags": 23,
+   "n_flags_valid": 23,
+   "rejection_reasons": {
+    "too_few_ids": 0,
+    "unknown_id": 0,
+    "other_store": 0,
+    "other_week": 0,
+    "other_issue_type_in_your_predictions": 0
+   },
+   "avg_flags_per_week": 1.7692,
+   "lead_score": 0.333333
+  }
+ },
+ "incident": [
+  {
+   "incident_id": "EX-1",
+   "store_ids": "ST-D69EG",
+   "store_first_week_starts": "2026-04-27",
+   "issue_type_id": "IT17",
+   "onset_week_start": "2026-04-27",
+   "naive_detect_week_start": "2026-05-18",
+   "last_week_start": "2026-06-08"
+  }
+ ]
+}

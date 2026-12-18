@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,7 +35,7 @@ def main() -> None:
     ap.add_argument("--flags-only", action="store_true", help="keep R5_predictions.csv (verified, not rewritten)")
     ap.add_argument("--workers", type=int, default=1, help="weeks run in parallel processes (results are identical)")
     a = ap.parse_args()
-    data = Path(a.data)
+    data = Path(a.data).resolve()
     sub = ROOT / "submission"
     sub.mkdir(exist_ok=True)
     fb = pd.read_csv(data / "feedback.csv", dtype={"store_id": str})
@@ -55,12 +56,12 @@ def main() -> None:
 
     cal = pd.read_csv(data / "week_calendar.csv")
     weeks = cal if a.weeks == "all" else cal[cal.labelled_period == "test"]
-    tmp = ROOT / "work" / "weekly_flags"
-    tmp.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="vos_weekly_flags_"))
 
     def run(w):
         out = tmp / f"flags_{w.week_start}.csv"
-        cmd = CMD.format(feedback=str(data / "feedback.csv"), asof=w.week_end, out=str(out)).split()
+        # split first, then fill in: a folder name may contain spaces
+        cmd = [part.format(feedback=str(data / "feedback.csv"), asof=w.week_end, out=str(out)) for part in CMD.split()]
         cmd[0] = sys.executable
         t0 = time.perf_counter()
         subprocess.run(cmd, check=True, cwd=ROOT, capture_output=True)

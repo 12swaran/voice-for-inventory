@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import numpy as np
 import pandas as pd
 
 from emerging.config import FINAL_CONFIG
+from timestamps import local_time
 from emerging.cube import build_cube
 from emerging.data import load_refs, enrich
 from emerging.engine import load_classifier
@@ -18,6 +19,9 @@ from emerging.select import cite_evidence
 from emerging.evidence import EvidenceChecker
 
 from .actions import recommend_action
+from .escalation import CHAIN_WIDE, is_escalated, is_serious
+from .explain import detector_trace
+from .incidents import assign_incidents, incident_counts, incident_table
 from .reports import generate_reports, sort_evidence_deterministic
 
 SEVERITY = {'low': 1, 'medium': 2, 'high': 3, 'critical': 4}
@@ -171,7 +175,7 @@ def validate(fb: pd.DataFrame, refs: dict, *, strict: bool = True) -> dict[str, 
         _fail_or_record(errors, strict, 'feedback', 'invalid_or_duplicate_feedback_id',
                         'Missing or duplicate feedback IDs', count=len(bad_fids), sample_ids=bad_fids)
 
-    parsed_dates = pd.to_datetime(fb['created_at'], errors='coerce')
+    parsed_dates = local_time(fb['created_at'], errors='coerce')
     if parsed_dates.isna().any():
         bad_dt_ids = fb.loc[parsed_dates.isna(), 'feedback_id'].tolist()
         _fail_or_record(errors, strict, 'feedback', 'invalid_created_at',
@@ -679,8 +683,9 @@ def reports(
     *,
     write_html: bool = True,
     write_pdf: bool = True,
+    progress_cb: Callable[[int, int], Any] | None = None,
 ) -> dict[str, int]:
-    """Generate deterministic HTML and native PDF one-page regional briefs (plus appendix if truncated)."""
+    """Generate the weekly one-page briefs (HTML and PDF) and their appendices."""
     return generate_reports(
         master,
         flags,
@@ -689,6 +694,7 @@ def reports(
         severity_rank=SEVERITY,
         write_html=write_html,
         write_pdf=write_pdf,
+        progress_cb=progress_cb,
     )
 
 
@@ -700,9 +706,11 @@ def build(
     submission_dir: str | Path | None = None,
     write_html: bool = True,
     write_pdf: bool = True,
+    progress_cb: Callable[[float, str], Any] | None = None,
 ) -> dict[str, Any]:
     """Run full analytical CLI pipeline independently of Streamlit without modifying frozen H_final."""
     t0 = time.perf_counter()
+    notify = progress_cb or (lambda fraction, message: None)
     data_dir = Path(data)
     out_dir = Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -715,17 +723,20 @@ def build(
     if labels_path.exists():
         audit['labels_audit'] = validate_labels(pd.read_csv(labels_path), fb, refs)
 
+    notify(0.05, f'Classifying {len(fb):,} feedback records with the saved model...')
     pipe, how = load_classifier(data_dir)
     pred = pipe.classify(fb, data_dir)
     if len(pred) != len(fb) or pred['feedback_id'].duplicated().any():
         raise ValueError('Classifier output must preserve 1:1 unique feedback_id rows')
 
     master = enrich(fb, pred, refs)
+    master['incident_id'] = assign_incidents(master)
     enriched_audit = validate_enriched(fb, pred, master, refs)
     audit['enriched_audit'] = enriched_audit
     if not enriched_audit['ok']:
         raise ValueError(f"Enriched dataset validation failed: {enriched_audit['errors']}")
 
+    notify(0.30, 'Looking for emerging issues in every week...')
     cube = build_cube(master, refs, int(master['week_index'].max()))
     selected, _ = run_config(cube, FINAL_CONFIG)
     flags = cite_evidence(cube, selected)
@@ -751,6 +762,8 @@ def build(
     pred.to_csv(out_dir / 'predictions_detailed.csv', index=False)
     master.to_csv(out_dir / 'feedback_enriched.csv', index=False)
     detailed.to_csv(out_dir / 'alerts_detailed.csv', index=False)
+    incident_table(master).to_csv(out_dir / 'incidents.csv', index=False)
+    detector_trace(cube, FINAL_CONFIG, selected).to_csv(out_dir / 'detector_trace.csv', index=False)
     check.to_csv(out_dir / 'evidence_validation.csv', index=False)
     refs['taxonomy'].to_csv(out_dir / 'taxonomy.csv', index=False)
 
@@ -761,9 +774,13 @@ def build(
         flags.to_csv(sub / 'R5_emerging_flags.csv', index=False)
         (sub / 'detector_cmd.txt').write_text('python FULL_CODE/detect.py --feedback {feedback} --as-of {asof} --out {out}\n')
 
-    report_info = reports(master, detailed, out_dir / 'reports', write_html=write_html, write_pdf=write_pdf)
+    report_info = reports(
+        master, detailed, out_dir / 'reports', write_html=write_html, write_pdf=write_pdf,
+        progress_cb=lambda done, total: notify(0.35 + 0.65 * done / total, f'Writing regional reports (week {done} of {total})...'),
+    )
     audit.update(
         classifier=how,
+        incidents=incident_counts(master),
         flags=int(len(flags)),
         valid_flags=int(check['flag_valid'].sum()) if len(check) else 0,
         reports=report_info,
@@ -771,3 +788,30 @@ def build(
     )
     (out_dir / 'build_audit.json').write_text(json.dumps(audit, indent=2), encoding='utf-8')
     return audit
+
+
+def problem_groups(cur: pd.DataFrame, flags: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Incident cards for a selection: one row per incident (see incidents.py), so one problem reported through several
+    channels appears once. Serious records without a store stay separate, because nothing shows they belong together."""
+    d = cur[cur['is_operational'].astype(bool) & (cur['actionable'].eq(1) | is_serious(cur))]
+    if d.empty:
+        return pd.DataFrame()
+    if 'incident_id' not in d:
+        d = d.assign(incident_id=assign_incidents(d))
+    flagged = set() if flags is None or flags.empty else set(zip(flags['store_id'].astype(str), flags['issue_type_id'].astype(str)))
+    out = incident_table(d)
+    review = d.groupby('incident_id')['needs_review'].max()
+    critical = d['severity'].eq('critical').groupby(d['incident_id']).sum()
+    escalated = is_escalated(d).groupby(d['incident_id']).any()
+    out['emerging'] = [(str(s), str(i)) in flagged for s, i in zip(out['store_id'], out['issue_type_id'])]
+    out['review_required'] = out['incident_id'].map(review).eq(1)
+    out['critical_reports'] = out['incident_id'].map(critical).astype(int)
+    out['escalated'] = out['incident_id'].map(escalated).astype(bool)
+    out['recommended_action'] = [action(r) for r in out[['issue_type_id', 'owner_function', 'severity']].to_dict('records')]
+    out['region'] = out['region'].where(out['store_id'].notna(), CHAIN_WIDE)
+    out['store_name'] = out['store_name'].where(out['store_id'].notna(), 'Store not identified')
+    out['store_id'] = out['store_id'].fillna('')
+    out['_rank'] = out['severity'].map(SEVERITY)
+    return (out.sort_values(['_rank', 'escalated', 'emerging', 'critical_reports', 'reports', 'store_name', 'issue_type_id', 'incident_id'],
+                            ascending=[False, False, False, False, False, True, True, True], kind='mergesort')
+            .drop(columns='_rank').reset_index(drop=True))

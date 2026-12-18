@@ -1,12 +1,16 @@
 {
-  "engine_version": "1.1.0",
+  "engine_version": "1.2.0",
   "config": {
     "features": {
       "word": true,
       "char": true,
       "emb": false,
       "meta": true,
-      "w_meta": 0.5
+      "w_meta": 0.5,
+      "text": {
+        "transcripts": "customer_only",
+        "expand_shorthand": false
+      }
     },
     "issue": {
       "model": "svm",
@@ -45,8 +49,8 @@
     "w_char": 1.0,
     "w_meta": 0.5
   },
-  "word_vocab_size": 23252,
-  "char_vocab_size": 21949,
+  "word_vocab_size": 21941,
+  "char_vocab_size": 21033,
   "meta_feature_names": [
     "ch=online_review",
     "ch=in_app",
@@ -68,6 +72,10 @@
     "store_known",
     "store_from_text"
   ],
+  "text_options": {
+    "transcripts": "customer_only",
+    "expand_shorthand": false
+  },
   "text_cleaning": "lower-case; [redacted] -> redactedtoken; 3+ repeated letters -> 2; emojis space-separated (features.clean_text)",
   "severity": "direct SVM, then max(prediction, taxonomy policy floor), then harm rules -> critical",
   "actionable": "SVM trained only on real, routable issues (= is it specific?); non-issues -> 0; store-dependent issue with no identifiable store -> 0",
@@ -104,7 +112,7 @@
     "NI02",
     "NI03"
   ],
-  "review_margin": 0.539,
+  "review_margin": 0.618,
   "store_resolution": "valid store_id; else exactly one store locality named in the text (exact, word-boundary); else a unique fuzzy match (rapidfuzz ratio >= 90, locality >= 6 chars)",
   "language_id": "heuristic keyword/script scorer (langid.detect_language); 77/80 = 96% on a manual audit"
 }

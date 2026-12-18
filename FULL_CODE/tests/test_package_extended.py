@@ -63,12 +63,12 @@ def test_package_exclusions_top_level_and_manifest_self_exclusion(tmp_path):
         'FULL_CODE/local_state/workflow.db-shm',
         'FULL_CODE/__pycache__/mod.cpython-312.pyc',
         'FULL_CODE/.pytest_cache/CACHEDIR.TAG',
-        'FULL_CODE/experiments/exp.py',
         'FULL_CODE/trained_models/components/asset_store_master.csv',
         'FULL_CODE/artifacts/feedback_enriched.csv',
         'FULL_CODE/artifacts/predictions_detailed.csv',
         'FULL_CODE/feedback.csv',
         'FULL_CODE/issue_taxonomy.csv',
+        'FULL_CODE/artifacts/taxonomy.csv',
         'FULL_CODE/.DS_Store',
         'FULL_CODE/debug.log',
         'FULL_CODE/.env.local',
@@ -78,6 +78,10 @@ def test_package_exclusions_top_level_and_manifest_self_exclusion(tmp_path):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text('prohibited\n', encoding='utf-8')
 
+    # The competition requires all code in the ZIP, including the research scripts.
+    (tmp_path / 'FULL_CODE/experiments').mkdir(parents=True, exist_ok=True)
+    (tmp_path / 'FULL_CODE/experiments/exp.py').write_text('print(1)\n', encoding='utf-8')
+
     out = package('ALPHA_01', tmp_path)
     assert out == tmp_path / 'ALPHA_01_R5.zip'
     report = verify_archive(out)
@@ -86,6 +90,7 @@ def test_package_exclusions_top_level_and_manifest_self_exclusion(tmp_path):
     with zipfile.ZipFile(out) as z:
         names = set(z.namelist())
         assert 'LICENSE' in names
+        assert 'FULL_CODE/experiments/exp.py' in names
         assert 'FULL_CODE/docs/PROJECT_STATUS.md' in names
         assert 'PROJECT_STATUS.md' not in names
         assert all(Path(n).parts[0] in ALLOWED_TOP_LEVEL for n in names)

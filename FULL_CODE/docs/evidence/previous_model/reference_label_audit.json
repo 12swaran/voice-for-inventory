@@ -1,0 +1,300 @@
+{
+ "NOTE": "Model-free audit of AI reference labels against nearest official-labelled template. Post-hoc sensitivity analysis.",
+ "similarity_threshold": 0.8,
+ "rows_with_close_official_template": 58,
+ "conflicts": {
+  "issue": 0,
+  "actionable": 0,
+  "severity": 6,
+  "issue_or_actionable": 7
+ },
+ "conflict_rate_among_close": {
+  "issue": 0.0,
+  "actionable": 0.0,
+  "severity": 0.103
+ },
+ "conflicts_on_rows_marked_ambiguous": 7,
+ "phrase_conventions": {
+  "online order ... mess/gadbad": {
+   "official_n": 12,
+   "official_distribution": {
+    "IT24": 12
+   },
+   "majority": "IT24",
+   "purity": 1.0,
+   "established": true,
+   "independent_rows_matching": 4,
+   "reference_conflicts": 4
+  },
+  "home delivery ... bad experience": {
+   "official_n": 12,
+   "official_distribution": {
+    "IT25": 12
+   },
+   "majority": "IT25",
+   "purity": 1.0,
+   "established": true,
+   "independent_rows_matching": 3,
+   "reference_conflicts": 3
+  },
+  "charged more than expected": {
+   "official_n": 34,
+   "official_distribution": {
+    "IT19": 13,
+    "IT20": 4,
+    "IT11": 4,
+    "IT26": 2,
+    "IT27": 1
+   },
+   "majority": "IT19",
+   "purity": 0.382,
+   "established": false,
+   "independent_rows_matching": 4,
+   "reference_conflicts": 0
+  },
+  "money not credited back": {
+   "official_n": 22,
+   "official_distribution": {
+    "IT29": 10,
+    "IT27": 7,
+    "IT05": 5
+   },
+   "majority": "IT29",
+   "purity": 0.455,
+   "established": false,
+   "independent_rows_matching": 3,
+   "reference_conflicts": 0
+  },
+  "rotten / smell in fresh area": {
+   "official_n": 44,
+   "official_distribution": {
+    "IT06": 15,
+    "IT15": 11,
+    "IT17": 10,
+    "IT21": 5,
+    "IT10": 2
+   },
+   "majority": "IT06",
+   "purity": 0.341,
+   "established": false,
+   "independent_rows_matching": 8,
+   "reference_conflicts": 0
+  },
+  "rude cashier / staff": {
+   "official_n": 21,
+   "official_distribution": {
+    "IT03": 11,
+    "IT04": 10
+   },
+   "majority": "IT03",
+   "purity": 0.524,
+   "established": false,
+   "independent_rows_matching": 3,
+   "reference_conflicts": 0
+  },
+  "payment page failing": {
+   "official_n": 18,
+   "official_distribution": {
+    "IT26": 9,
+    "IT27": 9
+   },
+   "majority": "IT26",
+   "purity": 0.5,
+   "established": false,
+   "independent_rows_matching": 1,
+   "reference_conflicts": 0
+  },
+  "glass piece in food": {
+   "official_n": 11,
+   "official_distribution": {
+    "IT08": 9,
+    "IT25": 2
+   },
+   "majority": "IT08",
+   "purity": 0.818,
+   "established": false,
+   "independent_rows_matching": 5,
+   "reference_conflicts": 0
+  }
+ },
+ "phrase_conflicts_total": 7,
+ "top_issue_conflicts": [],
+ "actionable_conflicts": {},
+ "sensitivity": {
+  "BASELINE": {
+   "all_rows": {
+    "issue_accuracy": 0.55,
+    "issue_macro_f1": 0.578,
+    "severity_accuracy": 0.405,
+    "severity_weighted_f1": 0.401,
+    "actionable_accuracy": 0.636,
+    "actionable_f1": 0.718,
+    "classification_score": 0.569,
+    "all_three_correct": 0.207,
+    "n": 420
+   },
+   "without_convention_conflicts": {
+    "issue_accuracy": 0.552,
+    "issue_macro_f1": 0.58,
+    "severity_accuracy": 0.4,
+    "severity_weighted_f1": 0.399,
+    "actionable_accuracy": 0.639,
+    "actionable_f1": 0.72,
+    "classification_score": 0.57,
+    "all_three_correct": 0.211,
+    "n": 413
+   },
+   "on_conflict_rows_model_matches": {
+    "reference_issue": 3,
+    "official_convention_issue": 0,
+    "n_conflict_rows": 7
+   }
+  },
+  "TFIDF_final": {
+   "all_rows": {
+    "issue_accuracy": 0.919,
+    "issue_macro_f1": 0.893,
+    "severity_accuracy": 0.881,
+    "severity_weighted_f1": 0.877,
+    "actionable_accuracy": 0.962,
+    "actionable_f1": 0.967,
+    "classification_score": 0.907,
+    "all_three_correct": 0.826,
+    "n": 420
+   },
+   "without_convention_conflicts": {
+    "issue_accuracy": 0.935,
+    "issue_macro_f1": 0.906,
+    "severity_accuracy": 0.891,
+    "severity_weighted_f1": 0.888,
+    "actionable_accuracy": 0.971,
+    "actionable_f1": 0.974,
+    "classification_score": 0.918,
+    "all_three_correct": 0.84,
+    "n": 413
+   },
+   "on_conflict_rows_model_matches": {
+    "reference_issue": 0,
+    "official_convention_issue": 7,
+    "n_conflict_rows": 7
+   }
+  },
+  "HYBRID_final": {
+   "all_rows": {
+    "issue_accuracy": 0.914,
+    "issue_macro_f1": 0.895,
+    "severity_accuracy": 0.874,
+    "severity_weighted_f1": 0.87,
+    "actionable_accuracy": 0.967,
+    "actionable_f1": 0.971,
+    "classification_score": 0.908,
+    "all_three_correct": 0.824,
+    "n": 420
+   },
+   "without_convention_conflicts": {
+    "issue_accuracy": 0.93,
+    "issue_macro_f1": 0.908,
+    "severity_accuracy": 0.884,
+    "severity_weighted_f1": 0.88,
+    "actionable_accuracy": 0.976,
+    "actionable_f1": 0.979,
+    "classification_score": 0.919,
+    "all_three_correct": 0.838,
+    "n": 413
+   },
+   "on_conflict_rows_model_matches": {
+    "reference_issue": 0,
+    "official_convention_issue": 7,
+    "n_conflict_rows": 7
+   }
+  },
+  "E5_only": {
+   "all_rows": {
+    "issue_accuracy": 0.764,
+    "issue_macro_f1": 0.722,
+    "severity_accuracy": 0.762,
+    "severity_weighted_f1": 0.762,
+    "actionable_accuracy": 0.929,
+    "actionable_f1": 0.939,
+    "classification_score": 0.786,
+    "all_three_correct": 0.612,
+    "n": 420
+   },
+   "without_convention_conflicts": {
+    "issue_accuracy": 0.777,
+    "issue_macro_f1": 0.73,
+    "severity_accuracy": 0.772,
+    "severity_weighted_f1": 0.773,
+    "actionable_accuracy": 0.935,
+    "actionable_f1": 0.944,
+    "classification_score": 0.794,
+    "all_three_correct": 0.622,
+    "n": 413
+   },
+   "on_conflict_rows_model_matches": {
+    "reference_issue": 0,
+    "official_convention_issue": 7,
+    "n_conflict_rows": 7
+   }
+  },
+  "TFIDF_norules": {
+   "all_rows": {
+    "issue_accuracy": 0.919,
+    "issue_macro_f1": 0.893,
+    "severity_accuracy": 0.883,
+    "severity_weighted_f1": 0.88,
+    "actionable_accuracy": 0.936,
+    "actionable_f1": 0.944,
+    "classification_score": 0.902,
+    "all_three_correct": 0.793,
+    "n": 420
+   },
+   "without_convention_conflicts": {
+    "issue_accuracy": 0.935,
+    "issue_macro_f1": 0.906,
+    "severity_accuracy": 0.893,
+    "severity_weighted_f1": 0.89,
+    "actionable_accuracy": 0.942,
+    "actionable_f1": 0.949,
+    "classification_score": 0.913,
+    "all_three_correct": 0.806,
+    "n": 413
+   },
+   "on_conflict_rows_model_matches": {
+    "reference_issue": 0,
+    "official_convention_issue": 7,
+    "n_conflict_rows": 7
+   }
+  },
+  "E_routed": {
+   "all_rows": {
+    "issue_accuracy": 0.914,
+    "issue_macro_f1": 0.895,
+    "severity_accuracy": 0.881,
+    "severity_weighted_f1": 0.877,
+    "actionable_accuracy": 0.96,
+    "actionable_f1": 0.965,
+    "classification_score": 0.908,
+    "all_three_correct": 0.824,
+    "n": 420
+   },
+   "without_convention_conflicts": {
+    "issue_accuracy": 0.93,
+    "issue_macro_f1": 0.908,
+    "severity_accuracy": 0.891,
+    "severity_weighted_f1": 0.888,
+    "actionable_accuracy": 0.969,
+    "actionable_f1": 0.972,
+    "classification_score": 0.919,
+    "all_three_correct": 0.838,
+    "n": 413
+   },
+   "on_conflict_rows_model_matches": {
+    "reference_issue": 0,
+    "official_convention_issue": 7,
+    "n_conflict_rows": 7
+   }
+  }
+ },
+ "human_review_queue_rows": 98
+}

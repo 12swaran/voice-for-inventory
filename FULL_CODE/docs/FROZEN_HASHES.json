@@ -1,0 +1,19 @@
+{
+  "detect.py": "547045b817040034a3105c7f19ad6074dd54cc7a78d273e893b4d0614b8f8aa9",
+  "evaluate.py": "9735dc40de9246fb9c3f7ce99f467de228518d5277f6859b95251a51200aaf1e",
+  "trained_models/vos_tfidf_v1.joblib": "01805002fa0240a55f6523196fe8420a3fa681fcd286a3dac9ba15b9cf0c5ba7",
+  "configs/detector.json": "57bd6b9cff632f55706dd68a7d20627c7606b490015bf55ec4e6162343a1be0b",
+  "settings.py": "2d4f36c31e58a924f4cb461a2209f87b71ad7e4d8289c87b86065505dabfc90c",
+  "timestamps.py": "f6c05d698f1f057f702b1e9f7ccc1ef3ce477aa838d01fe40da782c30747b656",
+  "emerging/__init__.py": "a0515c39a31fafef82544b38ad37e4efe3175c97e04789e95b9f541e3d18a420",
+  "emerging/config.py": "69ecfd2836575f8312f9ccaf520f6fae7035f910749c9d42e1b60ff1be0aab03",
+  "emerging/cube.py": "27caa5582bba018b872d91a6f6554b81cc6a17cae57593816555cfae8804cdbc",
+  "emerging/data.py": "d8c1114d46509ab1accbbb696b1872dce08db86688135d2dab6d970df4d32038",
+  "emerging/detectors.py": "8f63c81ba3cb77ae57f985cc6467f69527ab68b276a1cf9b30543532b2ade3ef",
+  "emerging/engine.py": "a24632d551732624499855f4bd8512027539eb3aa29da77371227af14765158a",
+  "emerging/evidence.py": "56ab748aade63195884207a9c50efd5a2e9518407906397f5ed68730ae4c0f70",
+  "emerging/registry.py": "2bb46906a11122290c5de57008545503e6d73f1f1e0b143f93d7d65aa9ff7018",
+  "emerging/scoring.py": "61074c2bad01b93207e48cf89e77ca1dbfb27d444b70d168a3aa9a6f72a3143b",
+  "emerging/select.py": "9edc27b2c3efdc0014527360c5811ee2d597219dcba84241e0d31e0b791ee8fb",
+  "emerging/simulate.py": "134fdf8949c3fc77a762828e79565fa2f7ebdd4905fa70188bfdb380af2c9392"
+}

@@ -17,22 +17,19 @@ Hybrid "EWMA + CUSUM + single-week tail" on an expected-count model:
 Warm-up: no flags until 4 weeks of history exist (as in the organisers' baseline).
 """
 
+import sys
+from pathlib import Path
+
+FULL_CODE = Path(__file__).resolve().parents[1]
+if str(FULL_CODE) not in sys.path:
+    sys.path.insert(0, str(FULL_CODE))
+from settings import load_settings  # noqa: E402
+
 MAX_EVIDENCE_IDS = 10
 _LAM = {"norm": "expected", "window": 12, "guard": 0, "prior_m": 100.0, "chain": "both"}
-_T = 2.0
 
-FINAL_CONFIG = {
-    "name": "H_final_ewma+cusum+week",
-    "count_mode": "all",
-    "det": "hybrid",
-    "parts": [
-        {"det": "ewma", **_LAM, "alpha": 0.3, "L": 3.0 * _T, "min_week": 4},
-        {"det": "cusum", **_LAM, "rho": 3.0, "h": 3.5 * _T, "min_week": 4},
-        {"det": "count", "dist": "poisson", **_LAM, "thr": 3.0 * _T, "min_week": 4},
-    ],
-    "min_week": 4, "min_count": 2,
-    "select": {"k": 3, "min_evidence": 2, "suppress_weeks": 4, "worsen": 2.0},
-}
+# The values described above live in FULL_CODE/configs/detector.json (checked when loaded; never more than 3 flags a week).
+FINAL_CONFIG = load_settings("detector")
 
 # Reliable fallback: one statistic (EWMA) on the same expected-count model and the same selection policy.
 FALLBACK_CONFIG = {

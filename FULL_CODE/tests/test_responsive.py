@@ -18,6 +18,13 @@ import app as dashboard_app
 import dashboard as launcher
 
 
+def go(at, page: str, view: str | None = None) -> None:
+    """Open a workspace and, when it has several views, one of them."""
+    at.radio(key="workspace_page").set_value(page).run(timeout=30)
+    if view:
+        [r for r in at.main.radio if r.label == "View"][0].set_value(view).run(timeout=30)
+
+
 def _collect_style_css(at) -> str:
     """Extract concatenated <style> blocks rendered into AppTest markdown elements."""
     blocks = [
@@ -36,10 +43,10 @@ def test_dashboard_launcher_explicit_light_theme_args():
     joined = " ".join(cmd)
     for flag in [
         "--theme.base light",
-        "--theme.primaryColor #087e80",
-        "--theme.backgroundColor #f4f7fa",
+        "--theme.primaryColor #006f66",
+        "--theme.backgroundColor #f8f8f3",
         "--theme.secondaryBackgroundColor #ffffff",
-        "--theme.textColor #123b4a",
+        "--theme.textColor #102f32",
         "--server.port 8505",
     ]:
         assert flag in joined
@@ -93,26 +100,27 @@ def test_chart_style_helper_uses_light_high_contrast_config():
     spec = styled.to_dict()
     assert spec["height"] == 250
     assert spec["config"]["background"] == "#ffffff"
-    assert spec["config"]["axis"]["labelColor"] == "#334e5c"
-    assert spec["config"]["axis"]["titleColor"] == "#123b4a"
+    assert spec["config"]["axis"]["labelColor"] == "#71717a"
+    assert spec["config"]["axis"]["titleColor"] == "#27272a"
     assert spec["config"]["axis"]["labelLimit"] == 220
     assert spec["config"]["legend"]["orient"] == "bottom"
     assert spec["config"]["legend"]["direction"] == "horizontal"
 
 
 @pytest.mark.parametrize("page", dashboard_app.PAGES)
-def test_all_eight_pages_render_cleanly_direct_run(page: str, tmp_path, monkeypatch):
+def test_every_workspace_renders_cleanly_direct_run(page: str, tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
     monkeypatch.setenv("VOS_WORKFLOW_DB", str(tmp_path / "workflow.db"))
     at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
     assert not at.exception
 
-    if page != "Executive overview":
-        at.sidebar.radio[0].set_value(page).run(timeout=30)
+    if page != "Overview":
+        at.radio(key="workspace_page").set_value(page).run(timeout=30)
         assert not at.exception
 
-    assert at.title[0].value == page
+    if page != "Overview":   # Home opens with the week's headline instead of a page title
+        assert at.title[0].value == dashboard_app.PAGE_LABELS[page]
     assert len(at.caption) >= 1
 
 
@@ -120,7 +128,7 @@ def test_evaluation_page_reflects_eight_factor_priority_formula():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
-    at.sidebar.radio[0].set_value("Evaluation & transparency").run(timeout=30)
+    go(at, "Evaluation lab", "Method and records")
     assert not at.exception
 
     body = "\n".join(str(m.value) for m in at.markdown)
@@ -131,3 +139,9 @@ def test_evaluation_page_reflects_eight_factor_priority_formula():
     assert "emerging_alerts" in body
     assert "evidence_count" in body
     assert re.search(r"15 \* actionable_frac", body)
+
+
+def test_site_answers_only_to_this_computer():
+    import tomllib
+    cfg = tomllib.loads((Path(__file__).resolve().parents[1] / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+    assert cfg["server"]["address"] == "localhost" and cfg["browser"]["gatherUsageStats"] is False and cfg["theme"]["base"] == "light"

@@ -31,15 +31,19 @@ def test_outputs_and_aggregation():
     assert f.groupby('as_of_week_start').size().max()<=3
     week=m.week_start.max();s=summary(m,week)
     assert s.complaints.sum()==m[m.week_start.eq(week)].is_operational.sum()
-    assert len(list((ROOT/'FULL_CODE/artifacts/reports').glob('*.html')))==130
+    assert len(list((ROOT/'FULL_CODE/artifacts/reports').glob('*.html')))==156
 
 def test_dashboard_pages():
     from streamlit.testing.v1 import AppTest
     app=AppTest.from_file(str(ROOT/'FULL_CODE/app.py')).run(timeout=30)
     assert not app.exception
-    for page in ['Emerging intelligence','Regional intelligence','Store intelligence','Department action centre','Needs Review','Feedback explorer','Evaluation & transparency']:
-        app.sidebar.radio[0].set_value(page).run(timeout=30)
+    for page in app.radio(key="workspace_page").options:
+        app.radio(key="workspace_page").set_value(page).run(timeout=30)
         assert not app.exception, str(app.exception)
+        views = [r for r in app.main.radio if r.label=='View']
+        for view in (views[0].options if views else []):
+            [r for r in app.main.radio if r.label=='View'][0].set_value(view).run(timeout=30)
+            assert not app.exception, f'{page} / {view}: {app.exception}'
 
 def test_policy_floors_and_missing_history():
     m=pd.read_csv(ROOT/'FULL_CODE/artifacts/feedback_enriched.csv',parse_dates=['week_start'])

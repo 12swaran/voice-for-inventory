@@ -1,80 +1,146 @@
-# Voice-of-Store Engine (R5)
+# Voice-of-Store Engine (RT-05 / R5, team Zenvo)
 
-Offline retail feedback intelligence for **Saffron Retail Group** (`39,769` feedback records across `60` stores, `5` regions, `26` weeks, `4` channels, and `4` Latin-script language varieties). Uses the committed TF-IDF/SVM classifier (`FULL_CODE/trained_models/vos_tfidf_v1.joblib`) and frozen `H_final` emerging-issue detector, paired with an exposure-normalised management analytics layer, regional HTML/PDF briefs, and an 8-page Streamlit triage dashboard.
+Turns 39,769 unverified feedback records (four channels; English, Hinglish, Tamil and Marathi in Latin script) into:
 
-## Setup and Run
+- an issue type, a severity and an "actionable" decision for every record;
+- early warnings when one problem grows unusually fast at one store;
+- a one-page brief per region per week, plus one for online orders;
+- a website for store operations, and a small read-only API.
 
-Python 3.11+ recommended (model card built with Python `3.12.13`; verified locally on Python `3.14.10`). From this project root:
+It runs offline on a normal laptop CPU. The trained model (8 MB) is in the repository, so **no model download, GPU or paid service is needed**. Only `pip install` needs the internet.
 
-```sh
+## Quick start
+
+Needs Python 3.11 or newer. Run every command from this folder, in this order.
+
+**1. Data.** Make a folder named `data/` here and put the six official CSV files in it: `feedback.csv`, `feedback_labels_train.csv`, `store_master.csv`, `issue_taxonomy.csv`, `week_calendar.csv`, `emerging_incidents_train.csv`. The folder is never committed or packaged.
+
+**2. Install.**
+
+Windows (Command Prompt):
+
+```bat
+py -3.12 -m venv .venv
+.venv\Scripts\activate
+set PYTHONIOENCODING=utf-8
+python -m pip install -r FULL_CODE/requirements.txt
+```
+
+macOS or Linux:
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r FULL_CODE/requirements.txt
-# Place the six official CSV files in data/ (excluded from the competition ZIP).
-python FULL_CODE/build.py --data data
-python FULL_CODE/dashboard.py
+python -m pip install -r FULL_CODE/requirements.txt
 ```
 
-- **Zero model download or internet inference:** `FULL_CODE/trained_models/vos_tfidf_v1.joblib` (`6.97 MB`) is committed inside `FULL_CODE/`. No GPU, paid API, database server, or external model download is needed to classify, detect, or run the dashboard. (Initial `pip install` requires internet or locally cached wheels.)
-- **Analytical full build (`FULL_CODE/build.py`):** Validates input CSVs, classifies all `39,769` records, resolves stores, builds the 26-week exposure cube, runs frozen `H_final`, writes `submission/` files and `FULL_CODE/artifacts/` (including `130` HTML briefs and `130` native vector PDFs under `FULL_CODE/artifacts/reports/`, each starting with a one-page executive brief and appending a Full Escalation Appendix when `>3` critical/high escalations occur). Observed build time: `64.044s` (`FULL_CODE/artifacts/build_audit.json`).
-- **Local review & triage state:** Stored separately in SQLite at `FULL_CODE/local_state/workflow.db` (excluded from the submission ZIP). Optional human corrections and operator workflow statuses never modify `submission/R5_predictions.csv` or classifier training data.
+**3. Build, test and open.**
 
-## Competition Detector (Causal Weekly Path)
+| Step | Command | What you get | Time* |
+|---|---|---|---|
+| Build | `python FULL_CODE/build.py --data data --no-submission` | `FULL_CODE/artifacts/`: results, 156 briefs (HTML and PDF), appendices | 1.5 min |
+| Test | `python -m pytest FULL_CODE/tests -q` | `0 failed` | 5 min |
+| Website | `python FULL_CODE/dashboard.py` | opens in the browser, on this computer only; stop with Ctrl+C | seconds |
+| Detector, one week | `python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-05-24 --out week.csv` | `week.csv` with 1 alert | 5 s |
+| API (optional) | `python FULL_CODE/api/main.py` | http://127.0.0.1:8600 | seconds |
 
-```sh
-python FULL_CODE/detect.py --feedback {feedback} --as-of {asof} --out {out}
+*Apple M5, 24 GB, nothing else running. An earlier version took up to 4 times longer on a busy Windows laptop. If you skip the build, the tests run it for you the first time.
+
+**Explore the dashboard.** Overview opens on the selected week’s top issue, six-week trend and ranked actions. Each mention counts one feedback entry. Expand a priority for original evidence or open **Weekly reports** for the regional brief. **Explore → Search feedback** searches all weeks in the selected region by default. **Evaluation lab → Run the detector** checks all regions for one week.
+
+**Overview → Store replay** covers store and regional mentions through the selected reporting week. It opens a current alert when possible. Otherwise, it starts at the first alert for the store and issue with the largest observed count on an alert week. When there are no alerts, it shows a priority issue or the escalation rate. Moving the replay leaves the dashboard filters unchanged. Use **Open evidence from a replay week** to switch the workspace to an alert date. The dashboard loads the local files in `FULL_CODE/ui/` and needs no external graphics service.
+
+**4. Official evaluator.**
+
+```bash
+python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv --flags submission/R5_emerging_flags.csv --feedback data/feedback.csv --stores data/store_master.csv --incidents data/emerging_incidents_train.csv --out FULL_CODE/artifacts/score.json
 ```
 
-Example:
+**Everything in one command** (submission files week by week, briefs, checks, both scores; about 5 minutes, or 3 with `--workers 3`):
 
-```sh
-python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-09-21 --out week.csv
+```bash
+python FULL_CODE/run_all.py --data data
 ```
 
-- **Strict causality (no future data):** Each weekly flag in `submission/R5_emerging_flags.csv` is computed causally using **only feedback rows with `created_at` on or before that week's Sunday (`23:59:59`)** — never future weeks. Historical repeat-suppression state is re-derived causally from the same truncated prefix.
-- **Disguised-data & offline compliance:** Reads all reference CSVs (`store_master.csv`, `issue_taxonomy.csv`, `week_calendar.csv`, `feedback_labels_train.csv`) strictly from the folder containing `--feedback`. No dates, week numbers, store IDs, or feedback IDs are hard-coded. Fuzzy store matches (`text_fuzzy`) are excluded from official flag evidence (`evidence_ok=False`); only explicit `store_id` (`28,770` rows) or exact locality mentions (`text_exact`, `3,650` rows) can support flags.
-- **Runtime distinction vs analytical build:** Unlike `FULL_CODE/build.py` (one-time 26-week artifact & 260-file report build), `FULL_CODE/detect.py` does not start Streamlit or write reports; it classifies only rows up to `--as-of` and emits that single week's flags (`4.408s` observed offline with sockets blocked for week `2026-05-11` / `10,233` rows in `FULL_CODE/artifacts/verification.json`; up to `37.3s–39.99s` at week 26 / `39,769` rows on a laptop CPU benchmark, well under the 600s per-week limit).
+The commands were run on macOS with Python 3.14. The Windows commands follow the standard Python instructions but were not tested on a Windows computer for this version.
 
-## Escalation Rules, Evaluation & Precision Statement
+## Results
 
-- **Official label escalation rules (`vos_classifier/policy.py`):** Severity follows `max(policy_floor, impact)` with word-anchored critical harm rules; safety, allergen, food-safety, hygiene, and staff-misconduct floors are at least `high`. Management priority in `FULL_CODE/voice/backend.py:compute_priority()` uses a severity-dominant score (`100 * max_severity` plus 8 bounded operational terms totaling `<=95`) and never alters `H_final` flags. Suggested review cadences in `FULL_CODE/voice/actions.py` (`SEVERITY_SLA`) are **product-level triage suggestions**, not official retail policies or competition SLAs.
-- **Official evaluator run:**
+The hidden-test score is **unknown**. These are our own measurements.
 
-```sh
-python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv --feedback data/feedback.csv --stores data/store_master.csv --out FULL_CODE/artifacts/score.json
-```
+| Official evaluator on the 3,000 public labels | Classification | Lead score | Primary |
+|---|---|---|---|
+| **out-of-fold** (each record predicted by a model that had not seen it) | 0.955 | 0.500 | **0.773** |
+| in-sample (the model was trained on these labels; not an estimate of real performance) | 1.000 | 0.500 | 0.800 |
 
-- **Public training-label diagnostic (`FULL_CODE/artifacts/score.json`):** `primary_score = 0.800` (`classification_score = 1.000` in-sample on the `3,000` training labels; `lead_score = 0.500`, `+1` week on public incident `EX-1`; `5/5` scored-half flags valid; `12/12` flags valid overall; `0.3846` flags/week). In-sample precision statement: `100.0%` (`1,776/1,776`) predicted actionable records and `100.0%` (`448/448`) actionable high/critical records are truly actionable; `flag_precision = 0.4` (`2/5` scored-half flags overlap the single disclosed public incident `EX-1`). **These are in-sample training diagnostics, not held-out or hidden-test performance.**
-- **Separate measured validation & simulation results (`research/` handover):** `0.943` classification score on official chronological validation (weeks 11–13 held out, `n=734`, with `97.4%` actionable precision over `421` escalated records and `97.2%` over `107` actionable high/critical records), `0.923` 4-fold chronological mean, `0.909` on an independent AI-labelled sample (weeks 14–26, not official ground truth), and `0.908` (~`91%`) detection coverage (`0.589` lead score; `0.557` on real backgrounds; `1.97` false alerts/week on null simulations) for `H_final`. Hidden-test labels and the 3 planted hidden incidents are unknown.
+The honest estimate is therefore **below 0.80**. The lead score comes from a single public incident, which the detector found one week before the naive rule.
 
-## Verification Tests
+**Precision statement.** Precision on held-out weeks 11-13: 98.3% of 417 records we marked actionable truly were; 99.0% of 102 actionable high/critical records.
 
-```sh
-python -m pytest FULL_CODE/tests -q
-python FULL_CODE/tests/test_detector_leakage.py --quick
+| Trained on weeks 1-10, tested on weeks 11-13 | Records | Classification score | High/critical caught |
+|---|---|---|---|
+| English | 344 | 0.960 | 56 of 59 |
+| Hinglish | 221 | 0.965 | 41 of 44 |
+| Tamil | 79 | 0.857 | 16 of 18 |
+| Marathi | 90 | 0.921 | 13 of 15 |
+| All | 734 | 0.950 | 126 of 136 |
+
+Tamil and Marathi are weaker and their samples are small. Serious complaints that are not in English always go to a person.
+
+**Detector in 1,440 simulated worlds:** 90% of planted incidents found, lead score 0.585, 1.9 false alerts a week when nothing happened. Large Hyper stores are the weak spot (69% found).
+
+Sources: [`score_oof.json`](FULL_CODE/docs/evidence/score_oof.json), [`score.json`](FULL_CODE/artifacts/score.json), [`validation.json`](FULL_CODE/docs/evidence/validation.json), [`detector_simulation.json`](FULL_CODE/docs/evidence/detector_simulation.json). The website and the briefs read the same files.
+
+## Escalation rule
+
+Escalate a record when it is actionable and rated high or critical (critical: immediate same-day escalation; high: priority 24h owner review). Escalate a store and issue when the H_final detector raises an alert. Records rated high or critical that are not actionable go to a watch list that needs verification: they are always listed but never counted as escalations. The times are a suggested cadence, not company policy.
+
+## Reading a brief
+
+- Trend = change in the issue's share of feedback against last week, in percentage points (pp): up = worse, down = better, flat = less than 0.5 pp either way.
+- A brief is always one page. Its **appendix** lists every escalation and every watch-list record.
+- Records that name no store are in the **Chain-wide: Digital & Online Orders** brief. Every actionable record is in exactly one brief; `FULL_CODE/artifacts/reports/reconciliation.csv` shows the weekly sums.
+- An **incident** joins reports about the same store and issue within 7 days of the first report, from any channel: 32,394 complaint records become 19,065 incidents. Reports without a store stay separate.
+
+## Competition files
+
+| File | Content |
+|---|---|
+| `submission/R5_predictions.csv` | 39,769 rows |
+| `submission/R5_emerging_flags.csv` | 12 alerts over 26 weeks, never more than 3 a week, each with at least 2 supporting records |
+| `submission/detector_cmd.txt` | `python FULL_CODE/detect.py --feedback {feedback} --as-of {asof} --out {out}` |
+
+The detector uses only feedback up to that Sunday, 23:59:59. It reads the other files from the folder that contains `feedback.csv`. No date or id is hard-coded. The slowest week takes 16 s here; the limit is 600 s.
+
+## Changing a rule on site
+
+Thresholds, the escalation rule, the trend band, the incident window and the brief limits are in `FULL_CODE/configs/`. A wrong value stops the program with a message that names the file and key. After a change to `detector.json`, run `run_all.py`. After a change to `classifier.json`, run `python FULL_CODE/train_final.py --data data` first. Both make `test_compliance.py` fail until you accept the change with `python FULL_CODE/freeze_hashes.py --write`.
+
+## More checks
+
+```bash
 python FULL_CODE/tests/test_engine_offline.py
+python FULL_CODE/tests/test_detector_leakage.py --quick
 python FULL_CODE/verify.py
 ```
 
-Full architecture, requirements completion matrix, limitations, and demo pitch:
-- `FULL_CODE/docs/ARCHITECTURE.md`
-- `FULL_CODE/docs/REQUIREMENTS_MATRIX.md`
-- `FULL_CODE/docs/DEMO.md`
-- `FULL_CODE/docs/PROJECT_STATUS.md`
+## Build the ZIP
 
-## Packaging & Clean-Clone Submission
+> **TODO before submitting: replace `TEAMID_PLACEHOLDER` with the registered team ID.**
 
-- **Team ID placeholder:** No registered team ID was provided in this workspace, so `FULL_CODE/package.py` defaults to `teamID` and exposes `--team-id <REGISTERED_ID>` to name `<REGISTERED_ID>_R5.zip`.
-- **Direct workspace packaging:**
-
-```sh
-python FULL_CODE/package.py --team-id YOUR_REGISTERED_ID
+```bash
+python FULL_CODE/package.py --team-id TEAMID_PLACEHOLDER --from-git --require-clean
 ```
 
-- **Clean fresh-git-clone packaging (recommended for final submission):** Once the project is committed to a git repository (excluding `data/`, `original/`, `research/`, `models/`, `work/`, `FULL_CODE/local_state/`, `.venv/`, caches, and `feedback_enriched.csv` / `predictions_detailed.csv` via `.gitignore`), build directly from committed `HEAD` only:
+This packages the committed files only and leaves out the data, local notes and large tables.
 
-```sh
-python FULL_CODE/package.py --team-id YOUR_REGISTERED_ID --from-git --require-clean
-```
+## Documents
 
-`--from-git` clones `HEAD` into a clean temporary directory before packaging, enforces strict exclusion of prohibited datasets, local SQLite state, caches, and generated enriched CSVs, embeds a deterministic SHA-256 digest manifest (`FULL_CODE/docs/PACKAGE_MANIFEST.json`), and self-verifies the output ZIP (`--verify-only <zip>` is also available).
+- [Compliance audit](FULL_CODE/docs/README_COMPLIANCE_AUDIT.md): each official requirement with its command and output
+- [Requirements matrix](FULL_CODE/docs/REQUIREMENTS_MATRIX.md), including the planned features
+- [Architecture and design decisions](FULL_CODE/docs/ARCHITECTURE.md)
+- [Project status](FULL_CODE/docs/PROJECT_STATUS.md) and [known limits](FULL_CODE/docs/LIMITATIONS.md)
+- [Five-minute demo](FULL_CODE/docs/DEMO.md)
+- [Experiments](FULL_CODE/experiments/README.md)
+
+The official *Participant Coding Guidelines* were not available to us, so compliance with them is unverified.

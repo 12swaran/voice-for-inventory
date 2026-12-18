@@ -20,6 +20,7 @@ from .cube import build_cube
 from .data import calendar_start, enrich, load_refs, monday_of
 from .registry import run_config
 from .select import FLAG_COLS, cite_evidence
+from timestamps import local_time
 
 FULL_CODE = Path(__file__).resolve().parents[1]
 MODEL = FULL_CODE / "trained_models" / "vos_tfidf_v1.joblib"
@@ -70,8 +71,11 @@ def run_week(feedback_path: str | Path, asof: str, config: dict = FINAL_CONFIG, 
     cutoff = monday + pd.Timedelta(days=7)                   # strictly before next Monday 00:00 = Sunday 23:59:59
     t = time.perf_counter()
     fb = pd.read_csv(feedback_path, dtype={"store_id": str})
-    fb = fb[pd.to_datetime(fb["created_at"]) < cutoff].reset_index(drop=True)
+    fb = fb[local_time(fb["created_at"]) < cutoff].reset_index(drop=True)
     timings["read_s"] = time.perf_counter() - t
+    if fb.empty:                                             # nothing was received by that Sunday, so nothing can be flagged
+        return pd.DataFrame(columns=FLAG_COLS), {"monday": monday.strftime("%Y-%m-%d"), "rows_used": 0, "classifier": "not_needed",
+                                                 "classify_s": 0.0, "total_s": round(time.perf_counter() - t0, 3)}
     t = time.perf_counter()
     pipe, how = load_classifier(data_dir, model_path)
     timings["model_load_s"] = time.perf_counter() - t

@@ -1,0 +1,144 @@
+{
+  "question": "Rows that mention a safety word but were predicted as a low-floor issue with low or medium severity",
+  "official_labels_out_of_fold": {
+    "labelled_rows": 3000,
+    "rows_found": 34,
+    "truly_high_or_critical": 5,
+    "share_truly_high_or_critical": 0.1471,
+    "by_family": {
+      "hygiene": {
+        "rows": 14,
+        "truly_high_or_critical": 3
+      },
+      "safety": {
+        "rows": 1,
+        "truly_high_or_critical": 1
+      },
+      "allergen": {
+        "rows": 13,
+        "truly_high_or_critical": 0
+      },
+      "misconduct": {
+        "rows": 6,
+        "truly_high_or_critical": 1
+      }
+    },
+    "by_language": {
+      "en": {
+        "rows": 6,
+        "truly_high_or_critical": 1
+      },
+      "hi": {
+        "rows": 20,
+        "truly_high_or_critical": 2
+      },
+      "ta": {
+        "rows": 2,
+        "truly_high_or_critical": 0
+      },
+      "mr": {
+        "rows": 6,
+        "truly_high_or_critical": 2
+      }
+    },
+    "all_missed_high_or_critical_rows": 38,
+    "of_those_found_by_a_safety_word": 5
+  },
+  "full_dataset": {
+    "rows": 39769,
+    "rows_found": 330,
+    "by_family": {
+      "hygiene": 110,
+      "safety": 5,
+      "allergen": 150,
+      "misconduct": 65
+    },
+    "already_in_needs_review": 70
+  },
+  "firewall_raise_to_high": {
+    "before": {
+      "folds": {
+        "main: weeks 1-10 -> 11-13": 0.9502,
+        "weeks 1-7 -> 8-9": 0.9079,
+        "weeks 1-9 -> 10-11": 0.9341,
+        "weeks 1-11 -> 12-13": 0.9557
+      },
+      "main": {
+        "n": 734,
+        "issue_macro_f1": 0.930634,
+        "severity_weighted_f1": 0.955115,
+        "actionable_f1": 0.984394,
+        "classification_score": 0.950194,
+        "high_or_critical_recall": 0.926471,
+        "critical_recall": 0.909091,
+        "actionable_precision": 0.983213
+      },
+      "language": {
+        "en": {
+          "n": 344,
+          "classification_score": 0.9602
+        },
+        "hi": {
+          "n": 221,
+          "classification_score": 0.9654
+        },
+        "ta": {
+          "n": 79,
+          "classification_score": 0.8572
+        },
+        "mr": {
+          "n": 90,
+          "classification_score": 0.9206
+        }
+      },
+      "fold_mean": 0.937
+    },
+    "after": {
+      "folds": {
+        "main: weeks 1-10 -> 11-13": 0.9486,
+        "weeks 1-7 -> 8-9": 0.9061,
+        "weeks 1-9 -> 10-11": 0.9321,
+        "weeks 1-11 -> 12-13": 0.9547
+      },
+      "main": {
+        "n": 734,
+        "issue_macro_f1": 0.930634,
+        "severity_weighted_f1": 0.948572,
+        "actionable_f1": 0.984394,
+        "classification_score": 0.948559,
+        "high_or_critical_recall": 0.948529,
+        "critical_recall": 0.909091,
+        "actionable_precision": 0.983213
+      },
+      "language": {
+        "en": {
+          "n": 344,
+          "classification_score": 0.9595
+        },
+        "hi": {
+          "n": 221,
+          "classification_score": 0.961
+        },
+        "ta": {
+          "n": 79,
+          "classification_score": 0.8572
+        },
+        "mr": {
+          "n": 90,
+          "classification_score": 0.9206
+        }
+      },
+      "fold_mean": 0.9354
+    },
+    "gate": {
+      "checks": {
+        "classification >= baseline (weeks 11-13)": false,
+        "four-fold mean >= baseline": false,
+        "no language drops by more than 0.01": true,
+        "high/critical recall >= baseline": true
+      },
+      "passed": false
+    }
+  },
+  "decision": "not adopted: rows go to Needs Review instead"
+}

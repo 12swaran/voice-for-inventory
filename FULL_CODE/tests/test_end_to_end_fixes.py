@@ -22,6 +22,7 @@ ROOT = FULL_CODE.parent
 if str(FULL_CODE) not in sys.path:
     sys.path.insert(0, str(FULL_CODE))
 
+from conftest import DATA
 import app as dashboard_app
 from voice import workflow as voice_workflow
 from voice.datasets import (
@@ -36,6 +37,13 @@ from voice.workflow import (
     workflow_summary,
 )
 from vos_classifier import classify_feedback
+
+
+def go(at, page: str, view: str | None = None) -> None:
+    """Open a workspace and, when it has several views, one of them."""
+    at.radio(key="workspace_page").set_value(page).run(timeout=30)
+    if view:
+        [r for r in at.main.radio if r.label == "View"][0].set_value(view).run(timeout=30)
 
 
 def _sha256(path: Path) -> str:
@@ -53,7 +61,7 @@ def _snapshot_protected_hashes() -> dict[str, str]:
         FULL_CODE / "evaluate.py",
         FULL_CODE / "artifacts" / "feedback_enriched.csv",
     ]
-    for folder in (ROOT / "submission", ROOT / "original", FULL_CODE / "emerging"):
+    for folder in (ROOT / "submission", DATA, FULL_CODE / "emerging"):
         for p in sorted(folder.iterdir()):
             if p.is_file():
                 targets.append(p)
@@ -81,12 +89,12 @@ def _make_regional_subset_dataset(
     id_prefix: str = "ALT",
 ) -> tuple[Path, pd.DataFrame]:
     dest.mkdir(parents=True, exist_ok=True)
-    sm_all = pd.read_csv(ROOT / "original" / "store_master.csv", dtype={"store_id": str})
+    sm_all = pd.read_csv(DATA / "store_master.csv", dtype={"store_id": str})
     sm = sm_all[sm_all["region"].isin(regions)].copy().reset_index(drop=True)
-    cal = pd.read_csv(ROOT / "original" / "week_calendar.csv").head(n_weeks).copy()
-    tax = pd.read_csv(ROOT / "original" / "issue_taxonomy.csv")
+    cal = pd.read_csv(DATA / "week_calendar.csv").head(n_weeks).copy()
+    tax = pd.read_csv(DATA / "issue_taxonomy.csv")
 
-    fb_all = pd.read_csv(ROOT / "original" / "feedback.csv", dtype={"store_id": str})
+    fb_all = pd.read_csv(DATA / "feedback.csv", dtype={"store_id": str})
     end_cutoff = pd.to_datetime(cal["week_end"]).max() + pd.Timedelta(days=1)
     start_cutoff = pd.to_datetime(cal["week_start"]).min()
     created = pd.to_datetime(fb_all["created_at"])
@@ -137,7 +145,7 @@ def _make_regional_subset_dataset(
     )
     fb = pd.concat([fb, pd.DataFrame(extra_rows)], ignore_index=True)
 
-    lab_all = pd.read_csv(ROOT / "original" / "feedback_labels_train.csv")
+    lab_all = pd.read_csv(DATA / "feedback_labels_train.csv")
     lab = lab_all[lab_all["feedback_id"].isin(set(fb["feedback_id"]))].copy()
     if lab.empty:
         lab = pd.DataFrame(
@@ -189,6 +197,7 @@ def test_fix1_apptest_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch):
         assert at.session_state["vos_dataset_key"] == "original"
 
         # Invalid local directory must disable Process Dataset and preserve active state.
+        go(at, "Data workspace", "Switch dataset")
         src_sb = [s for s in at.selectbox if s.label == "Dataset source"][0]
         src_sb.set_value("Alternative local directory").run(timeout=30)
         assert not at.exception
@@ -227,65 +236,59 @@ def test_fix1_apptest_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch):
         assert (art_a / "taxonomy.csv").is_file()
         assert (art_a / "dataset_meta.json").is_file()
         assert any(ds_a_name in c.value for c in at.caption)
-        assert any(ds_a_name in c.value for c in at.sidebar.caption)
-        assert any("Build time:" in c.value for c in at.sidebar.caption)
+        assert any(ds_a_name in c.value for c in at.caption)
+        assert any("Build time:" in c.value for c in at.caption)
 
         # Metrics reflect Dataset A's latest week (NOT original 39,769 dataset).
         last_week_start = pd.to_datetime(fb_a["created_at"]).max().to_period("W-SUN").start_time
         expected_wk_rows = int((pd.to_datetime(fb_a["created_at"]) >= last_week_start).sum())
+        go(at, "Weekly reports", "Compare regions")
         exec_metrics = {m.label: m.value for m in at.metric}
         assert exec_metrics["Feedback"] == f"{expected_wk_rows:,}"
 
         # Region selector only reflects Dataset A's regions (North, East).
-        reg_options = list(at.sidebar.selectbox[1].options)
-        assert set(reg_options) == {"All regions", "East", "North"}
+        reg_options = list(at.selectbox(key="region_filter").options)
+        assert set(reg_options) == {"Every region", "East", "North", "Online orders (no store)"}   # shown names
 
         # Regional intelligence renders HTML/PDF download buttons from art_a/reports.
-        at.sidebar.radio[0].set_value("Regional intelligence").run(timeout=30)
+        go(at, "Weekly reports", "Brief")
         assert not at.exception
         dl_labels = [b.label for b in at.get("download_button")]
-        assert any("Download HTML brief" in lbl for lbl in dl_labels)
-        assert any("Download PDF brief" in lbl for lbl in dl_labels)
-        assert len(list((art_a / "reports").glob("*.html"))) == 12
-        assert len(list((art_a / "reports").glob("*.pdf"))) == 12
+        assert any("Brief (HTML)" in lbl for lbl in dl_labels)
+        assert any("Brief (PDF)" in lbl for lbl in dl_labels)
+        assert len(list((art_a / "reports").glob("*.html"))) == 18      # six weeks: two regions and the chain-wide brief
+        assert len(list((art_a / "reports").glob("*.pdf"))) == 18
 
         # Verify remaining pages (Emerging, Store, Feedback explorer) also render cleanly on Dataset A.
-        for extra_page in ("Emerging intelligence", "Store intelligence", "Feedback explorer"):
-            at.sidebar.radio[0].set_value(extra_page).run(timeout=30)
+        for extra_page in ("Emerging issues", "Explore", "Action centre"):
+            go(at, extra_page)
             assert not at.exception, f"Exception on {extra_page}: {at.exception}"
 
         # Evaluation & transparency reflects Dataset A metadata and 0 workflow items.
-        at.sidebar.radio[0].set_value("Evaluation & transparency").run(timeout=30)
+        go(at, "Evaluation lab", "Method and records")
         assert not at.exception
         eval_metrics = {m.label: m.value for m in at.metric}
         assert eval_metrics["Active dataset"] == ds_a_name
         assert eval_metrics["Dataset rows"] == f"{len(fb_a):,}"
         assert eval_metrics["Dataset hash"] == at.session_state["vos_dataset_hash"]
-        assert eval_metrics["Workflow items tracked"] == "0"
         assert eval_metrics["Separate human annotations"] == "0"
 
-        # Save workflow status + human correction on Dataset A -> scoped strictly to db_a.
-        at.sidebar.radio[0].set_value("Department action centre").run(timeout=30)
+        # Save a human correction on Dataset A -> scoped strictly to db_a.
+        go(at, "Action centre", "Needs review")
         assert not at.exception
-        [b for b in at.button if b.label == "Save workflow status"][0].click().run(timeout=30)
-        assert not at.exception
-
-        at.sidebar.radio[0].set_value("Needs Review").run(timeout=30)
-        assert not at.exception
-        [s for s in at.selectbox if s.label == "Review / Uncertainty"][0].set_value("All").run(timeout=30)
+        [s for s in at.selectbox if s.label == "Why it needs checking"][0].set_value("All").run(timeout=30)
         [t for t in at.text_input if t.label == "Correction reason"][0].set_value("Dataset A isolated note")
         [b for b in at.button if b.label == "Save human correction"][0].click().run(timeout=30)
         assert not at.exception
-        assert len(get_workflow_statuses("feedback", db_path=db_a)) == 1
         assert len(get_human_corrections(db_path=db_a)) == 1
-        assert not orig_db_tmp.exists() or workflow_summary(db_path=orig_db_tmp)["total_workflow_items"] == 0
+        assert not orig_db_tmp.exists() or workflow_summary(db_path=orig_db_tmp)["human_corrections"] == 0
 
         # Also test extract_dataset_zip + process_dataset directly AND AppTest file_uploader for Dataset B.
         zip_bytes = _zip_dir(ds_b_dir, subfolder="south_bundle")
         extracted_direct = extract_dataset_zip(zip_bytes, "direct_south.zip")
         assert all((extracted_direct / f).is_file() for f in REQUIRED_FILES)
 
-        at.sidebar.radio[0].set_value("Executive overview").run(timeout=30)
+        go(at, "Data workspace", "Switch dataset")
         [s for s in at.selectbox if s.label == "Dataset source"][0].set_value("Upload dataset ZIP").run(timeout=30)
         assert not at.exception
         at.file_uploader[0].set_value((f"{ds_b_name}.zip", zip_bytes, "application/zip")).run(timeout=30)
@@ -305,7 +308,7 @@ def test_fix1_apptest_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch):
         assert key_b != key_a
         assert art_b.resolve() != art_a.resolve()
         assert db_b.resolve() != db_a.resolve()
-        assert list(at.sidebar.selectbox[1].options) == ["All regions", "South"]
+        assert list(at.selectbox(key="region_filter").options) == ["Every region", "South", "Online orders (no store)"]
 
         # Cache isolation & missing taxonomy strictness for alternative artifacts dir:
         tax_b_path = art_b / "taxonomy.csv"
@@ -318,36 +321,32 @@ def test_fix1_apptest_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch):
             tax_b_path.write_bytes(tax_backup)
 
         # Dataset B must NOT see Dataset A's workflow status or human correction!
-        at.sidebar.radio[0].set_value("Evaluation & transparency").run(timeout=30)
+        go(at, "Evaluation lab", "Method and records")
         assert not at.exception
         eval_b = {m.label: m.value for m in at.metric}
         assert eval_b["Active dataset"] == ds_b_name
         assert eval_b["Dataset rows"] == f"{len(fb_b):,}"
-        assert eval_b["Workflow items tracked"] == "0"
         assert eval_b["Separate human annotations"] == "0"
 
-        # Save workflow status on Dataset B; confirm db_a and orig_db_tmp remain isolated.
-        at.sidebar.radio[0].set_value("Department action centre").run(timeout=30)
-        [b for b in at.button if b.label == "Save workflow status"][0].click().run(timeout=30)
+        # Dataset B starts with no corrections; Dataset A keeps its own.
+        go(at, "Action centre", "All complaints")
         assert not at.exception
-        assert len(get_workflow_statuses("feedback", db_path=db_b)) == 1
-        assert len(get_workflow_statuses("feedback", db_path=db_a)) == 1
         assert len(get_human_corrections(db_path=db_b)) == 0
         assert len(get_human_corrections(db_path=db_a)) == 1
 
-        # Reset to original dataset via sidebar button -> restores 39,769 & FULL_CODE/artifacts.
-        [b for b in at.sidebar.button if b.label == "Reset to original dataset"][0].click().run(timeout=30)
+        # Reset to original dataset via the banner button -> restores 39,769 & FULL_CODE/artifacts.
+        [b for b in at.button if b.label == "Reset to original dataset"][0].click().run(timeout=30)
         assert not at.exception
         assert at.session_state["vos_dataset_key"] == "original"
         assert Path(at.session_state["vos_artifacts_dir"]).resolve() == (FULL_CODE / "artifacts").resolve()
-        assert len(at.sidebar.selectbox[0].options) == 26
+        assert len(at.selectbox(key="report_week").options) == 26
 
-        at.sidebar.radio[0].set_value("Evaluation & transparency").run(timeout=30)
+        go(at, "Evaluation lab", "Method and records")
         assert not at.exception
         eval_orig = {m.label: m.value for m in at.metric}
         assert eval_orig["Active dataset"] == "Original competition dataset"
         assert eval_orig["Dataset rows"] == "39,769"
-        assert eval_orig["Workflow items tracked"] == "0"
+        assert eval_orig["Separate human annotations"] == "0"
         assert eval_orig["Separate human annotations"] == "0"
 
         # Protected files untouched
@@ -371,13 +370,13 @@ def test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui(tmp_path, monkeypatch)
 
     syn_dir = tmp_path / "syn_tax_it01"
     syn_dir.mkdir(parents=True)
-    sm = pd.read_csv(ROOT / "original" / "store_master.csv", dtype={"store_id": str}).head(10).copy()
-    cal = pd.read_csv(ROOT / "original" / "week_calendar.csv").head(6).copy()
-    tax = pd.read_csv(ROOT / "original" / "issue_taxonomy.csv")
+    sm = pd.read_csv(DATA / "store_master.csv", dtype={"store_id": str}).head(10).copy()
+    cal = pd.read_csv(DATA / "week_calendar.csv").head(6).copy()
+    tax = pd.read_csv(DATA / "issue_taxonomy.csv")
     tax_mod = tax.copy()
     tax_mod.loc[tax_mod["issue_type_id"] == "IT01", "policy_severity_floor"] = "high"
 
-    fb_orig = pd.read_csv(ROOT / "original" / "feedback.csv", dtype={"store_id": str})
+    fb_orig = pd.read_csv(DATA / "feedback.csv", dtype={"store_id": str})
     end_cutoff = pd.to_datetime(cal["week_end"]).max() + pd.Timedelta(days=1)
     sids = sm["store_id"].tolist()
     fb_base = fb_orig[
@@ -401,7 +400,7 @@ def test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui(tmp_path, monkeypatch)
         )
     fb_syn = pd.concat([fb_base, pd.DataFrame(it01_rows)], ignore_index=True)
 
-    lab_orig = pd.read_csv(ROOT / "original" / "feedback_labels_train.csv")
+    lab_orig = pd.read_csv(DATA / "feedback_labels_train.csv")
     lab_syn = lab_orig[lab_orig["feedback_id"].isin(set(fb_syn["feedback_id"]))].copy()
     if lab_syn.empty:
         lab_syn = pd.DataFrame(
@@ -416,7 +415,7 @@ def test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui(tmp_path, monkeypatch)
 
     # 1. Verify classifier predictions respect modified IT01 floor vs baseline low floor.
     probe = pd.DataFrame([it01_rows[0]])
-    pred_orig = classify_feedback(probe, data_dir=ROOT / "original")
+    pred_orig = classify_feedback(probe, data_dir=DATA)
     pred_mod = classify_feedback(probe, data_dir=syn_dir)
     assert pred_orig.loc[0, "issue_type_id"] == "IT01"
     assert pred_orig.loc[0, "severity"] in {"low", "medium"}
@@ -455,19 +454,20 @@ def test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui(tmp_path, monkeypatch)
 
     # 4. Load via AppTest Dataset Manager & verify IT01 floor & HIGH severity render in UI.
     at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
+    go(at, "Data workspace", "Switch dataset")
     [s for s in at.selectbox if s.label == "Dataset source"][0].set_value("Alternative local directory").run(timeout=30)
     [t for t in at.text_input if t.label == "Local dataset directory path"][0].set_value(str(syn_dir)).run(timeout=30)
     [b for b in at.button if b.label == "Process Dataset"][0].click().run(timeout=60)
     assert not at.exception
 
-    at.sidebar.radio[0].set_value("Feedback explorer").run(timeout=30)
+    go(at, "Explore", "Search feedback")
     assert not at.exception
     [r for r in at.radio if r.label == "Date scope"][0].set_value("Custom date range").run(timeout=30)
-    [ms for ms in at.multiselect if ms.label == "Issue type"][0].set_value(["Checkout & Billing Queue"]).run(timeout=30)
+    [ms for ms in at.multiselect if ms.label == "Problem type"][0].set_value(["Checkout & Billing Queue"]).run(timeout=30)
     assert not at.exception
-    md_text = "\n".join(str(m.value) for m in at.markdown)
-    assert "policy floor: `high`" in md_text
-    assert ("`HIGH`" in md_text) or ("`CRITICAL`" in md_text)
+    md_text = "\n".join([str(m.value) for m in at.markdown] + [str(h.value) for h in at.get("html")])
+    assert "company minimum for this problem: high" in md_text
+    assert ("<b>Severity:</b> High" in md_text) or ("<b>Severity:</b> Critical" in md_text)
 
     assert _sha256(model_path) == model_hash_before
 
@@ -481,11 +481,11 @@ def test_fix3_fix4_disguised_shifted_synthetic_cli_vs_website_parity(tmp_path, m
     dis_dir = tmp_path / "disguised_shifted"
     dis_dir.mkdir(parents=True)
 
-    sm = pd.read_csv(ROOT / "original" / "store_master.csv", dtype={"store_id": str}).copy()
-    cal = pd.read_csv(ROOT / "original" / "week_calendar.csv").head(10).copy()
-    tax = pd.read_csv(ROOT / "original" / "issue_taxonomy.csv").copy()
-    fb_orig = pd.read_csv(ROOT / "original" / "feedback.csv", dtype={"store_id": str})
-    lab_orig = pd.read_csv(ROOT / "original" / "feedback_labels_train.csv")
+    sm = pd.read_csv(DATA / "store_master.csv", dtype={"store_id": str}).copy()
+    cal = pd.read_csv(DATA / "week_calendar.csv").head(10).copy()
+    tax = pd.read_csv(DATA / "issue_taxonomy.csv").copy()
+    fb_orig = pd.read_csv(DATA / "feedback.csv", dtype={"store_id": str})
+    lab_orig = pd.read_csv(DATA / "feedback_labels_train.csv")
 
     # Slice first 10 weeks (contains real May 11 & May 25 emerging flags + quiet week 10).
     end_cutoff = pd.to_datetime(cal["week_end"]).max() + pd.Timedelta(days=1)
@@ -613,7 +613,7 @@ VoSClassifier.fit = _no_fit
 ClassifierPipeline.train = classmethod(lambda cls, *a, **k: _no_fit())
 
 import detect
-sys.argv = ["detect.py", "--feedback", {str(ROOT / "original" / "feedback.csv")!r}, "--as-of", "2026-05-25", "--out", {str(out_csv)!r}]
+sys.argv = ["detect.py", "--feedback", {str(DATA / "feedback.csv")!r}, "--as-of", "2026-05-25", "--out", {str(out_csv)!r}]
 detect.main()
 
 heavy = [m for m in sys.modules if m.split(".")[0] in {{"onnxruntime", "tokenizers", "huggingface_hub", "transformers", "torch"}}]

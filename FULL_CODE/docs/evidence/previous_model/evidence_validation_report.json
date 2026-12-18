@@ -1,0 +1,49 @@
+{
+ "official_evaluate_public_weeks_1_13": {
+  "n_flags": 5,
+  "n_flags_valid": 5,
+  "n_flags_rejected": 0,
+  "rejection_reasons": {
+   "too_few_ids": 0,
+   "unknown_id": 0,
+   "other_store": 0,
+   "other_week": 0,
+   "other_issue_type_in_your_predictions": 0
+  },
+  "avg_flags_per_week": 0.3846,
+  "flood_factor": 1.0,
+  "lead_score_raw": 0.5,
+  "lead_score": 0.5,
+  "flag_precision": 0.4,
+  "incidents": [
+   {
+    "incident_id": "EX-1",
+    "issue_type_id": "IT17",
+    "onset_week_start": "2026-04-27",
+    "naive_detect_week_start": "2026-05-18",
+    "your_first_matching_flag": "2026-05-11",
+    "lead_weeks": 1,
+    "incident_score": 0.5
+   }
+  ]
+ },
+ "all_weeks": {
+  "flags": 12,
+  "valid_local": 12,
+  "rejected_local": 0,
+  "mean_cited_ids": 5.83,
+  "min_cited_ids": 2,
+  "flags_with_2plus_confident_records": 12,
+  "mean_est_p_valid_under_true_labels": 0.9961,
+  "min_est_p_valid_under_true_labels": 0.9801,
+  "flags_cross_channel_2plus": 11,
+  "flags_all_cited_same_day": 0,
+  "cited_ids_by_store_id": 66,
+  "cited_ids_by_locality_text": 4
+ },
+ "notes": [
+  "Locally, rule (d) uses our own predictions, so every cited record passes it by construction.",
+  "The organisers use TRUE issue types; p_valid_under_true_labels_est is an estimate, not a measurement.",
+  "Fuzzy store matches are never cited (they would fail rule (b))."
+ ]
+}

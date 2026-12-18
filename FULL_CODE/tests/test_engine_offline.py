@@ -1,6 +1,9 @@
-"""Offline + interface acceptance test for the handover (no pytest needed).
+"""Offline + interface acceptance test for the handover.
 
-    python FULL_CODE/tests/test_engine_offline.py
+    python FULL_CODE/tests/test_engine_offline.py      # prints every check
+    python -m pytest FULL_CODE/tests -q                # runs the same script in its own process
+
+Sockets are blocked only when this file runs as a script, so other tests in a pytest session keep their network stack.
 
 Checks
 1. Network is blocked inside this process: socket.connect raises; HF/transformers offline env vars are set.
@@ -22,6 +25,7 @@ import hashlib
 import os
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -31,20 +35,20 @@ HERE = Path(__file__).resolve().parents[1]
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 
-# ---- 1. block the network for this whole process before importing anything else
-os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1")
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
 
 def _blocked(*a, **k):
     raise OSError("network disabled by offline test")
 
 
-socket.socket.connect = _blocked
-socket.socket.connect_ex = _blocked
-socket.create_connection = _blocked
+def block_network() -> None:
+    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1")
+    socket.socket.connect = _blocked
+    socket.socket.connect_ex = _blocked
+    socket.create_connection = _blocked
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 
 RESULTS = []
 
@@ -55,6 +59,7 @@ def check(name, cond, detail=""):
 
 
 def main() -> None:
+    block_network()          # before the engine is imported
     try:
         socket.create_connection(("huggingface.co", 443), timeout=2)
         check("network blocked", False)
@@ -161,6 +166,13 @@ def main() -> None:
     n_fail = sum(not ok for _, ok, _ in RESULTS)
     print(f"\n{len(RESULTS) - n_fail}/{len(RESULTS)} checks passed")
     sys.exit(1 if n_fail else 0)
+
+
+def test_offline_checks_pass_in_their_own_process():
+    r = subprocess.run([sys.executable, __file__], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    assert "[FAIL]" not in r.stdout and "[PASS] network blocked" in r.stdout
 
 
 if __name__ == "__main__":

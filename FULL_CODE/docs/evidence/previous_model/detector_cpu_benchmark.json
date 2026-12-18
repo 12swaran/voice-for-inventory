@@ -1,0 +1,50 @@
+{
+ "machine": {
+  "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+  "logical_cpus": 16,
+  "ram_gb": 15.6,
+  "python": "3.12.13",
+  "os": "Windows-11-10.0.26200-SP0"
+ },
+ "runs": [
+  {
+   "case": "early_week_3",
+   "wall_s": 10.95,
+   "peak_rss_mb_sampled": 217.1,
+   "peak_ram_mb_self_reported": 242,
+   "stdout": "as-of 2026-04-13: 0 flag(s) from 4331 rows in 8.3s (classify 6.4s), peak RAM 242 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\bench\\early_week_3.csv"
+  },
+  {
+   "case": "middle_week_13",
+   "wall_s": 21.54,
+   "peak_rss_mb_sampled": 395.2,
+   "peak_ram_mb_self_reported": 443,
+   "stdout": "as-of 2026-06-22: 0 flag(s) from 19235 rows in 19.0s (classify 17.4s), peak RAM 443 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\bench\\middle_week_13.csv"
+  },
+  {
+   "case": "late_week_26",
+   "wall_s": 39.99,
+   "peak_rss_mb_sampled": 675.9,
+   "peak_ram_mb_self_reported": 719,
+   "stdout": "as-of 2026-09-21: 0 flag(s) from 39769 rows in 37.3s (classify 35.8s), peak RAM 719 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\bench\\late_week_26.csv"
+  },
+  {
+   "case": "late_week_26_sockets_blocked",
+   "wall_s": 38.94,
+   "peak_rss_mb_sampled": 712.7,
+   "peak_ram_mb_self_reported": 719,
+   "stdout": "as-of 2026-09-21: 0 flag(s) from 39769 rows in 36.8s (classify 35.4s), peak RAM 719 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\bench\\late_week_26_offline.csv",
+   "identical_to_online_run": true
+  },
+  {
+   "case": "disguised_late_week (disguised_shift11_unseen)",
+   "wall_s": 39.64,
+   "peak_rss_mb_sampled": 682.9,
+   "peak_ram_mb_self_reported": 719,
+   "stdout": "as-of 2026-12-07: 0 flag(s) from 39802 rows in 37.4s (classify 36.0s), peak RAM 719 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\bench\\disguised_late.csv"
+  }
+ ],
+ "limit_s": 600,
+ "max_wall_s": 39.99,
+ "headroom_x": 15.0
+}

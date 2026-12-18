@@ -9,13 +9,13 @@ THEME_ARGS = [
     "--theme.base",
     "light",
     "--theme.primaryColor",
-    "#087e80",
+    "#006f66",
     "--theme.backgroundColor",
-    "#f4f7fa",
+    "#f8f8f3",
     "--theme.secondaryBackgroundColor",
     "#ffffff",
     "--theme.textColor",
-    "#123b4a",
+    "#102f32",
 ]
 
 

@@ -5,10 +5,13 @@ Run from the project root:
 """
 from __future__ import annotations
 
+from html import escape
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
+import zipfile
 
 import altair as alt
 import numpy as np
@@ -19,31 +22,32 @@ BASE = Path(__file__).resolve().parent
 if str(BASE) not in sys.path:
     sys.path.insert(0, str(BASE))
 
-from voice.actions import STEPS
-from voice.backend import aggregate, summary
+from voice.actions import STEPS, get_action_details
+from voice.backend import aggregate, build, problem_groups, summary
 from voice.datasets import (
     REQUIRED_FILES,
     extract_dataset_zip,
+    list_processed_datasets,
     original_artifacts_dir,
     process_dataset,
     resolve_original_data_dir,
     validate_dataset_dir,
 )
+from voice.escalation import CHAIN_WIDE, brief_scope, escalation_rule, is_escalated, is_serious, is_watch, load_evidence, precision_statement
+from voice.lab import CHANNELS, classify_one, classify_table, official_command, read_feedback_csv, run_detector, same_flags
+from voice.replay import render_replay
+from voice.briefing import hero, ranked_list
+from voice.kit import badge as kit_badge, field as kit_field, table as kit_table, trend_html, trend_words, urgency_badge, urgency_words
 from voice.workflow import (
     SEVERITIES,
     STATUS_LABELS,
-    WORKFLOW_STATUSES,
     alert_item_key,
     attach_local_state,
     dataset_db_path,
     delete_human_correction,
-    feedback_item_key,
     get_audit_log,
     get_human_corrections,
-    get_workflow_status,
-    get_workflow_statuses,
     upsert_human_correction,
-    upsert_workflow_status,
     workflow_summary,
 )
 
@@ -53,6 +57,8 @@ _CACHE_TOKEN_FILES = (
     "feedback_enriched.csv",
     "alerts_detailed.csv",
     "taxonomy.csv",
+    "detector_trace.csv",
+    "incidents.csv",
     "build_audit.json",
     "dataset_meta.json",
 )
@@ -60,7 +66,10 @@ _WIDGET_PREFIXES_TO_CLEAR = (
     "exec_ev_",
     "em_ev_",
     "em_drill_",
+    "em_select_alert_",
     "reg_crit_",
+    "brief_",
+    "lab_as_of_",
     "store_ev_",
     "act_",
     "rev_",
@@ -68,10 +77,17 @@ _WIDGET_PREFIXES_TO_CLEAR = (
     "dl_",
 )
 _WIDGET_KEYS_TO_CLEAR = (
+    "report_week",
+    "region_filter",
     "reg_brief_picker",
     "store_select",
     "exec_drill_issue",
-    "em_select_alert",
+    "act_group",
+    "act_group_dept",
+    "lab_as_of",
+    "lab_run",
+    "ws_one",
+    "ws_batch",
 )
 
 
@@ -146,23 +162,91 @@ def _reset_to_original_dataset() -> None:
     _clear_dataset_widget_state(reset_manager_inputs=True)
     st.rerun()
 
+
+def _activate_dataset(meta: dict) -> None:
+    """Make a processed dataset the active one for every page."""
+    for key in ("dataset_key", "dataset_name", "artifacts_dir", "source_dir", "build_seconds", "dataset_hash"):
+        st.session_state[f"vos_{key}"] = meta[key]
+    _clear_dataset_widget_state(reset_manager_inputs=False)
+    st.rerun()
+
+
 PAGES = [
-    "Executive overview",
-    "Emerging intelligence",
-    "Regional intelligence",
-    "Store intelligence",
-    "Department action centre",
-    "Needs Review",
-    "Feedback explorer",
-    "Evaluation & transparency",
+    "Overview",
+    "Action centre",
+    "Emerging issues",
+    "Explore",
+    "Weekly reports",
+    "Data workspace",
+    "Evaluation lab",
 ]
+# The page keys above stay fixed (tests and saved links use them); people see these names instead.
+PAGE_LABELS = {
+    "Overview": "Home",
+    "Action centre": "What to fix",
+    "Emerging issues": "Warnings",
+    "Explore": "Find a store",
+    "Weekly reports": "Reports",
+    "Data workspace": "Try it",
+    "Evaluation lab": "For judges",
+}
+PAGE_ICONS = {
+    "Overview": ":material/home:",
+    "Action centre": ":material/build:",
+    "Emerging issues": ":material/campaign:",
+    "Explore": ":material/storefront:",
+    "Weekly reports": ":material/description:",
+    "Data workspace": ":material/science:",
+    "Evaluation lab": ":material/fact_check:",
+}
+PAGE_HELP = {
+    "Overview": "The week in one look.",
+    "Action centre": "Every problem customers reported, the team that should fix it, and what they should do. The most serious come first.",
+    "Emerging issues": "A warning means one store suddenly gets many more complaints about the same thing than usual.",
+    "Explore": "Pick one store to see its complaints, or search every customer message.",
+    "Weekly reports": "A one-page summary for each region, ready to download and share.",
+    "Data workspace": "Type a complaint and see how the system reads it, check a whole file, or load different data.",
+    "Evaluation lab": "Scores, the method and the official detector, for judges and reviewers.",
+}
+SUBVIEW_LABELS = {
+    "Incidents": "Grouped by problem",
+    "All complaints": "Every complaint",
+    "Needs review": "Needs a person to check",
+    "One store": "One store",
+    "Search feedback": "Search all messages",
+    "This week": "Warnings this week",
+    "Store replay": "Replay a store over time",
+    "Brief": "This week's report",
+    "Compare regions": "Compare regions",
+    "Classify a file": "Check a whole file",
+    "Switch dataset": "Use different data",
+    "Run the detector": "Run the warning finder",
+    "Test a complaint": "Test a complaint",
+    "Scores and precision": "How accurate is it?",
+    "Run it yourself": "Run it from a terminal",
+    "Method and records": "How it works",
+}
+def view_picker(options: list[str], key: str) -> str:
+    """The row of buttons that switches between the parts of one page."""
+    return st.radio("View", options, horizontal=True, label_visibility="collapsed", key=key,
+                    format_func=lambda v: SUBVIEW_LABELS.get(v, v))
+UNKNOWN_REGION = "Store not identified"
+CHAIN_WIDE_OPTION = "Chain-wide (no store)"          # region selector entry; same scope as the chain-wide brief
+STORE_METHOD_LABELS = {
+    "store_id": "from the store ID",
+    "text_exact": "from the place named in the text",
+    "text_fuzzy": "from a misspelled place name",
+    "ambiguous": "several stores match",
+    "unresolved": "no store named",
+}
 
 SEVERITY_ORDER = ["critical", "high", "medium", "low"]
+CHART_GREEN = "#3f7d4e"
 SEVERITY_COLORS = {
-    "critical": "#b91c1c",
+    "critical": "#dc2626",
     "high": "#d97706",
     "medium": "#2563eb",
-    "low": "#475569",
+    "low": "#71717a",
 }
 SEVERITY_BG = {
     "critical": "#fef2f2",
@@ -171,10 +255,10 @@ SEVERITY_BG = {
     "low": "#f1f5f9",
 }
 SEVERITY_LABELS = {
-    "critical": "CRITICAL",
-    "high": "HIGH",
-    "medium": "MEDIUM",
-    "low": "LOW",
+    "critical": "Critical",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low",
 }
 LANG_LABELS = {
     "en": "English (en)",
@@ -191,12 +275,17 @@ CHANNEL_LABELS = {
 REVIEW_FILTER_OPTIONS = [
     "All",
     "Any review trigger",
-    "Low issue margin (<0.539)",
+    "System unsure about the category",
     "Uncertain store",
     "Serious multilingual (non-en high/critical)",
     "Has human correction",
     "No review flag",
 ]
+
+
+def _review_margin() -> float:
+    """The model's own cut-off, so the page can never disagree with it."""
+    return float(json.loads((BASE / "trained_models" / "model_card.json").read_text(encoding="utf-8"))["review_margin"])
 
 
 def severity_scale() -> alt.Scale:
@@ -216,8 +305,8 @@ def _style_chart(
 ) -> alt.Chart | alt.LayerChart:
     """Apply consistent high-contrast light styling and responsive legend placement."""
     legend_cfg: dict[str, object] = {
-        "labelColor": "#123b4a",
-        "titleColor": "#123b4a",
+        "labelColor": "#27272a",
+        "titleColor": "#27272a",
         "labelFontSize": 11,
         "titleFontSize": 11,
         "labelLimit": 160,
@@ -229,11 +318,11 @@ def _style_chart(
         .configure(background="#ffffff")
         .configure_view(stroke="transparent")
         .configure_axis(
-            labelColor="#334e5c",
-            titleColor="#123b4a",
-            gridColor="#e2e8f0",
-            domainColor="#cbd5e1",
-            tickColor="#cbd5e1",
+            labelColor="#71717a",
+            titleColor="#27272a",
+            gridColor="#f4f4f5",
+            domainColor="#e4e4e7",
+            tickColor="#e4e4e7",
             labelFontSize=11,
             titleFontSize=12,
             labelLimit=label_limit,
@@ -308,40 +397,26 @@ def _compute_uncertainty_reasons(df: pd.DataFrame) -> pd.Series:
             reasons,
         )
 
-    _append(df["needs_review"].eq(1), "Low issue margin")
-    _append(df["store_method"].eq("unresolved"), "Unresolved store")
-    _append(df["store_method"].eq("ambiguous"), "Ambiguous store")
-    _append(df["store_method"].eq("text_fuzzy"), "Fuzzy store match")
-    _append(df["is_serious_multilingual"], "Serious multilingual (non-en high/critical)")
+    safety = df["safety_word"].notna() & df["safety_word"].ne("") if "safety_word" in df else pd.Series(False, index=df.index)
+    _append(df["needs_review"].eq(1) & ~safety, "System unsure about the category")
+    _append(safety, "Mentions a safety or hygiene word but rated low")
+    _append(df["store_method"].eq("unresolved"), "No store named")
+    _append(df["store_method"].eq("ambiguous"), "Several stores match")
+    _append(df["store_method"].eq("text_fuzzy"), "Store matched from a misspelling")
+    _append(df["is_serious_multilingual"], "Serious and not in English")
     return pd.Series(np.where(reasons == "", "None", reasons), index=df.index)
 
 
 def _compute_escalation_reasons(df: pd.DataFrame) -> pd.Series:
+    """Why a record is or is not escalated, by the one rule in voice/escalation.py."""
+    why = df["policy_reason"].fillna("").astype(str).str.strip()
+    why = np.where(why.ne(""), " (company minimum: " + df["policy_floor"].fillna("low").astype(str) + "; " + why + ")", "")
     sev = df["severity"].astype(str)
-    floor = df["policy_floor"].fillna("low").astype(str)
-    preason = df["policy_reason"].fillna("").astype(str).str.strip()
-    has_reason = preason.ne("")
-    owner = df["owner_function"].fillna("None").astype(str)
-
-    crit_with_policy = "Critical escalation (policy floor: " + floor + " — " + preason + "; harm/impact trigger)"
-    crit_no_policy = "Critical escalation (harm or imminent danger trigger)"
-    high_with_policy = "High-severity escalation (policy floor: " + floor + " — " + preason + ")"
-    high_no_policy = "High-severity operational escalation"
-    med_with_policy = "Medium-severity escalation (policy floor: " + floor + " — " + preason + ")"
-    actionable_txt = "Actionable operational complaint (routable to " + owner + ")"
-
-    res = np.where(
-        sev.eq("critical"),
-        np.where(has_reason, crit_with_policy, crit_no_policy),
-        np.where(
-            sev.eq("high"),
-            np.where(has_reason, high_with_policy, high_no_policy),
-            np.where(
-                sev.eq("medium") & has_reason,
-                med_with_policy,
-                np.where(df["actionable"].eq(1), actionable_txt, "Non-actionable / non-issue"),
-            ),
-        ),
+    res = np.select(
+        [is_escalated(df), is_watch(df), df["actionable"].eq(1)],
+        ["Escalate: actionable and " + sev + why, "Watch list, needs verification: " + sev + " but not actionable" + why,
+         "Not escalated: " + df["owner_function"].fillna("None").astype(str) + " can act on it in the normal cadence"],
+        default="Not escalated: no specific action to take",
     )
     return pd.Series(res, index=df.index)
 
@@ -432,6 +507,14 @@ def load_artifacts(
             alerts[c] = pd.Series(dtype="object")
 
     return m, alerts, tax
+
+
+@st.cache_data(show_spinner=False)
+def load_trace(artifacts_dir: str | Path, cache_token: str = "") -> pd.DataFrame:
+    """Real weekly detector values written at build time (empty when an older build has none)."""
+    _ = cache_token
+    path = Path(artifacts_dir) / "detector_trace.csv"
+    return pd.read_csv(path, dtype={"store_id": str}) if path.is_file() else pd.DataFrame()
 
 
 def causal_alerts_up_to(alerts_df: pd.DataFrame, as_of_week) -> pd.DataFrame:
@@ -533,7 +616,7 @@ def apply_feedback_filters(
 
     if review_filter == "Any review trigger":
         mask &= out["needs_any_review"]
-    elif review_filter == "Low issue margin (<0.539)":
+    elif review_filter == "System unsure about the category":
         mask &= out["needs_review"].eq(1)
     elif review_filter == "Uncertain store":
         mask &= out["is_uncertain_store"]
@@ -550,12 +633,32 @@ def apply_feedback_filters(
 
     q = (search_query or "").strip()
     if q:
-        mask &= (
-            out["text"].fillna("").str.contains(q, case=False, regex=False)
-            | out["feedback_id"].fillna("").str.contains(q, case=False, regex=False)
-        )
+        # Use literal comparisons even for IDs and punctuation in free text.
+        found = pd.Series(False, index=out.index)
+        for col in ("text", "feedback_id", "store_name", "store_id_resolved", "issue_type", "issue_type_id", "city", "owner_function"):
+            if col in out:
+                found |= out[col].astype("string").str.contains(q, case=False, regex=False, na=False)
+        mask &= found
 
     return out[mask].copy()
+
+
+def clear_filters(prefix):
+    for suffix in ("scope_mode", "results_page", "custom_dates", "search", "store", "dept", "act", "review",
+                   "issue", "sev", "chan", "lang", "wf"):
+        st.session_state.pop(f"{prefix}_{suffix}", None)
+
+
+REVIEW_LABELS = {
+    "All": "Everything",
+    "Any review trigger": "Any reason",
+    "System unsure about the category": "Not sure of the problem type",
+    "Uncertain store": "Not sure which store",
+    "Serious multilingual (non-en high/critical)": "Serious and not in English",
+    "Has human correction": "Already corrected",
+    "No review flag": "Nothing to check",
+}
+SCOPE_LABELS = {"Selected reporting week": "This week", "All weeks": "All weeks", "Custom date range": "Pick dates"}
 
 
 def _render_filter_panel(
@@ -568,125 +671,69 @@ def _render_filter_panel(
     allow_multi_week_scope: bool = True,
     full_df: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Render complete, responsive filter controls and return the filtered DataFrame."""
+    """A search box, a time choice and a closed 'More filters' panel. Returns the matching rows."""
     base_source = df
     week_start_d = pd.Timestamp(week).date()
     week_end_d = (pd.Timestamp(week) + pd.Timedelta(days=6)).date()
-    if allow_multi_week_scope and full_df is not None:
-        c_scope, c_dates = st.columns([1.2, 2.0])
-        scope_mode = c_scope.radio(
-            "Date scope",
-            ["Selected reporting week", "Custom date range"],
-            horizontal=True,
-            key=f"{key_prefix}_scope_mode",
+    start_date, end_date = week_start_d, week_end_d
+    with st.container(border=True, key=f"{key_prefix}_filters"):
+        search_col, scope_col, reset = st.columns([3, 2, 0.8], vertical_alignment="bottom")
+        search_query = search_col.text_input(
+            "Search", key=f"{key_prefix}_search", icon=":material/search:",
+            placeholder="Type a word, a store name or a reference",
         )
-        if not full_df.empty:
-            full_min_d = full_df["created_at"].min().date()
-            full_max_d = full_df["created_at"].max().date()
-        else:
-            full_min_d, full_max_d = week_start_d, week_end_d
+        if allow_multi_week_scope and full_df is not None:
+            choices = list(SCOPE_LABELS)
+            scope_mode = scope_col.radio("Date scope", choices, index=1 if key_prefix == "exp" else 0, horizontal=True,
+                                         key=f"{key_prefix}_scope_mode", format_func=SCOPE_LABELS.get)
+            if scope_mode != choices[0]:
+                base_source = full_df
+                start_date = end_date = None
+            if scope_mode == choices[2] and not full_df.empty:
+                low, high = full_df.created_at.min().date(), full_df.created_at.max().date()
+                custom_key = f"{key_prefix}_custom_dates"
+                if any(not low <= d <= high for d in st.session_state.get(custom_key, ())):
+                    st.session_state.pop(custom_key, None)
+                picked = st.date_input("From and to", value=(low, high), min_value=low, max_value=high, key=custom_key)
+                if len(picked) != 2:
+                    st.info("Pick an end date too.")
+                    st.stop()
+                start_date, end_date = picked
+        reset.button("Clear", key=f"{key_prefix}_reset", on_click=clear_filters, args=(key_prefix,), width="stretch")
 
-        if scope_mode == "Custom date range":
-            base_source = full_df
-            default_range = (full_min_d, full_max_d)
-        else:
-            default_range = (week_start_d, week_end_d)
-
-        min_bound = min(full_min_d, week_start_d)
-        max_bound = max(full_max_d, week_end_d)
-        date_sel = c_dates.date_input(
-            "Date range (created_at)",
-            value=default_range,
-            min_value=min_bound,
-            max_value=max_bound,
-            key=f"{key_prefix}_date_range",
-        )
-    else:
-        date_sel = st.date_input(
-            "Date range (created_at)",
-            value=(week_start_d, week_end_d),
-            min_value=week_start_d,
-            max_value=week_end_d,
-            key=f"{key_prefix}_date_range",
-        )
-
-    if isinstance(date_sel, (tuple, list)) and len(date_sel) == 2:
-        start_date, end_date = date_sel[0], date_sel[1]
-    elif isinstance(date_sel, (tuple, list)) and len(date_sel) == 1:
-        start_date = end_date = date_sel[0]
-    else:
-        start_date = end_date = date_sel
-
-    with st.expander("Filters (store, issue, severity, actionability, channel, language, review, workflow)", expanded=True):
-        r1 = st.columns(4)
-        search_query = r1[0].text_input(
-            "Search original text or feedback ID",
-            key=f"{key_prefix}_search",
-            placeholder="e.g. freezer, FB-..., Kothrud",
-        )
-        store_opts = ["All stores"]
-        if base_source["store_id_resolved"].isna().any():
-            store_opts.append("Unresolved / Unknown store")
-        store_opts.extend(sorted(base_source["store_name"].dropna().unique().tolist()))
-        store_filter = r1[1].selectbox("Store", store_opts, key=f"{key_prefix}_store")
-
-        if show_department:
-            dept_opts = ["All"] + sorted(base_source["owner_function"].dropna().unique().tolist())
-            department_filter = r1[2].selectbox("Owning department", dept_opts, key=f"{key_prefix}_dept")
-        else:
-            department_filter = "All"
-            actionability_filter = r1[2].selectbox(
-                "Actionability",
-                ["All", "Actionable (1)", "Not actionable (0)"],
-                key=f"{key_prefix}_act",
-            )
-
-        review_idx = REVIEW_FILTER_OPTIONS.index(default_review) if default_review in REVIEW_FILTER_OPTIONS else 0
-        review_filter = r1[3].selectbox(
-            "Review / Uncertainty",
-            REVIEW_FILTER_OPTIONS,
-            index=review_idx,
-            key=f"{key_prefix}_review",
-        )
-
-        r2 = st.columns(4)
-        issue_opts = sorted(base_source["issue_type"].dropna().unique().tolist())
-        issue_filter = r2[0].multiselect("Issue type", issue_opts, key=f"{key_prefix}_issue")
-        sev_opts = [s for s in SEVERITY_ORDER if s in set(base_source["severity"].dropna())]
-        severity_filter = r2[1].multiselect(
-            "Severity",
-            sev_opts,
-            format_func=lambda s: SEVERITY_LABELS.get(s, s.upper()),
-            key=f"{key_prefix}_sev",
-        )
-        channel_opts = sorted(base_source["channel"].dropna().unique().tolist())
-        channel_filter = r2[2].multiselect(
-            "Channel",
-            channel_opts,
-            format_func=lambda c: CHANNEL_LABELS.get(c, c),
-            key=f"{key_prefix}_chan",
-        )
-        lang_opts = sorted(base_source["lang"].dropna().unique().tolist())
-        lang_filter = r2[3].multiselect(
-            "Language (estimated)",
-            lang_opts,
-            format_func=lambda l: LANG_LABELS.get(l, l),
-            key=f"{key_prefix}_lang",
-        )
-
-        r3 = st.columns(4)
-        if show_department:
-            actionability_filter = r3[0].selectbox(
-                "Actionability",
-                ["All", "Actionable (1)", "Not actionable (0)"],
-                key=f"{key_prefix}_act",
-            )
-            wf_col = r3[1]
-        else:
-            wf_col = r3[0]
-        wf_opts = ["All"] + [STATUS_LABELS[s] for s in ("unassigned", *WORKFLOW_STATUSES)]
-        workflow_filter = wf_col.selectbox("Workflow status", wf_opts, key=f"{key_prefix}_wf")
-
+        active = sum(bool(st.session_state.get(f"{key_prefix}_{k}")) for k in ("issue", "sev", "lang", "chan"))
+        for field, default in (("store", "All stores"), ("dept", "All"), ("review", "All"), ("act", "All")):
+            active += st.session_state.get(f"{key_prefix}_{field}", default_review if field == "review" else default) != default
+        with st.expander(f"More filters ({active} on)" if active else "More filters"):
+            r1 = st.columns(4 if show_department else 3)
+            store_opts = ["All stores"]
+            if base_source["store_id_resolved"].isna().any():
+                store_opts.append("Unresolved / Unknown store")
+            store_opts.extend(sorted(base_source["store_name"].dropna().unique().tolist()))
+            store_filter = r1[0].selectbox("Store", store_opts, key=f"{key_prefix}_store",
+                                           format_func=lambda s: "Store not named" if s == "Unresolved / Unknown store" else s)
+            if show_department:
+                dept_opts = ["All"] + sorted(base_source["owner_function"].dropna().unique().tolist())
+                department_filter = r1[1].selectbox("Team", dept_opts, key=f"{key_prefix}_dept",
+                                                    format_func=lambda d: "Every team" if d == "All" else d)
+            else:
+                department_filter = "All"
+            nxt = 2 if show_department else 1
+            review_idx = REVIEW_FILTER_OPTIONS.index(default_review) if default_review in REVIEW_FILTER_OPTIONS else 0
+            review_filter = r1[nxt].selectbox("Why it needs checking", REVIEW_FILTER_OPTIONS, index=review_idx,
+                                              key=f"{key_prefix}_review", format_func=REVIEW_LABELS.get)
+            actionability_filter = r1[nxt + 1].selectbox(
+                "Clear action to take?", ["All", "Actionable (1)", "Not actionable (0)"], key=f"{key_prefix}_act",
+                format_func={"All": "Either", "Actionable (1)": "Yes", "Not actionable (0)": "No"}.get)
+            r2 = st.columns(4)
+            issue_filter = r2[0].multiselect("Problem type", sorted(base_source["issue_type"].dropna().unique().tolist()),
+                                             key=f"{key_prefix}_issue", placeholder="Any")
+            severity_filter = r2[1].multiselect("How urgent", [s for s in SEVERITY_ORDER if s in set(base_source["severity"].dropna())],
+                                                format_func=urgency_words, key=f"{key_prefix}_sev", placeholder="Any")
+            channel_filter = r2[2].multiselect("Where it came from", sorted(base_source["channel"].dropna().unique().tolist()),
+                                               format_func=lambda c: CHANNEL_LABELS.get(c, c), key=f"{key_prefix}_chan", placeholder="Any")
+            lang_filter = r2[3].multiselect("Language", sorted(base_source["lang"].dropna().unique().tolist()),
+                                            format_func=lambda l: LANG_NAMES.get(l, l), key=f"{key_prefix}_lang", placeholder="Any")
     return apply_feedback_filters(
         base_source,
         start_date=start_date,
@@ -698,7 +745,7 @@ def _render_filter_panel(
         channel_filter=channel_filter,
         lang_filter=lang_filter,
         review_filter=review_filter,
-        workflow_filter=workflow_filter,
+        workflow_filter="All",
         department_filter=department_filter,
         search_query=search_query,
     )
@@ -737,272 +784,452 @@ def _format_display_records(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def render_records_table(df: pd.DataFrame, *, key: str, max_rows: int = 500) -> None:
-    """Display records cleanly with consistent severity text and CSV export."""
+def render_metrics(df: pd.DataFrame, alerts_in_scope: pd.DataFrame, prev: pd.DataFrame | None = None) -> None:
+    """Render top KPI strip, with the change from the previous week when that week exists."""
+    def stats(d: pd.DataFrame) -> list[int]:
+        return [
+            len(d),
+            int(d["actionable"].sum()),
+            int(d["severity"].eq("critical").sum()),
+            int(d["severity"].eq("high").sum()),
+            int(d[d["is_operational"].astype(bool)]["store_id_resolved"].nunique()),
+        ]
+
+    now = stats(df)
+    before = stats(prev) if prev is not None and not prev.empty else None
+    labels = ["Feedback", "Actionable", "Critical", "High", "Stores with complaints"]
+    helps = [
+        "All feedback received in the selected week.",
+        "Specific problems that a department can act on.",
+        "Actual harm or imminent danger. Every one needs a person to look at it.",
+        "Serious by company policy or by impact.",
+        "Stores with at least one operational complaint this week. This does not mean the store has a systemic problem.",
+    ]
+    cols = st.columns(6)
+    order = [0, 1, 2, 3]
+    for c, i in zip(cols, order):
+        delta = f"{now[i] - before[i]:+,}" if before else None
+        c.metric(labels[i], f"{now[i]:,}", delta=delta, delta_color="off", help=helps[i])
+    cols[4].metric(
+        "Emerging alerts", f"{len(alerts_in_scope)}",
+        help="Statistically unusual growth at one store. Zero alerts does not mean zero serious complaints.",
+    )
+    cols[5].metric(labels[4], f"{now[4]}", help=helps[4])
+    if before:
+        st.caption("Changes compared with the previous week.")
+
+
+LANG_NAMES = {"en": "English", "hi": "Hinglish", "ta": "Tamil", "mr": "Marathi"}
+REASON_WORDS = {
+    "System unsure about the category": "the system is not sure what kind of problem this is",
+    "Mentions a safety or hygiene word but rated low": "it mentions safety or hygiene but was rated as minor",
+    "No store named": "no store is named",
+    "Several stores match": "it could be about more than one store",
+    "Store matched from a misspelling": "the store name was misspelled",
+    "Serious and not in English": "it is serious and not in English",
+}
+
+
+def _store_line(row) -> str:
+    store = row["store_name"] if pd.notna(row.get("store_name")) else "Store not named"
+    region = row.get("region")
+    return f"{store}, {region}" if pd.notna(region) and region else str(store)
+
+
+def message_item_html(row, *, open_: bool = False) -> str:
+    """One message as a row you can open: summary on top, the full story underneath."""
+    sev = str(row["severity"]).lower()
+    channel = CHANNEL_LABELS.get(row["channel"], str(row["channel"]))
+    lang = LANG_NAMES.get(row["lang"], str(row["lang"]))
+    store = row["store_name"] if pd.notna(row.get("store_name")) else "Store not named"
+    when = pd.Timestamp(row["created_at"])
+    step = get_action_details(row["issue_type_id"], row["owner_function"], row["severity"])["step"]
+    reasons = [REASON_WORDS.get(r.strip(), r.strip().lower()) for r in str(row.get("uncertainty_reasons") or "None").split(";")]
+    reasons = [r for r in reasons if r and r != "none"]
+    said = ", ".join(reasons[:-1]) + (" and " if len(reasons) > 1 else "") + reasons[-1] if reasons else ""
+    note = f'<div class="k-note">A person should check this one, because {escape(said)}.</div>' if said else ""
+    flags = ""
+    if said:
+        flags += kit_badge("Check this", "warning")
+    if bool(row.get("has_human_correction", False)):
+        flags += kit_badge("Corrected", "success")
+    rating = f"<span>Rated {int(row['rating'])} of 5</span>" if pd.notna(row.get("rating")) else ""
+    raw_store = row["store_id_original_raw"] if pd.notna(row.get("store_id_original_raw")) else "missing"
+    tech = (
+        f"<li>Reference <code>{escape(str(row['feedback_id']))}</code>, problem code <code>{escape(str(row['issue_type_id']))}</code></li>"
+        f"<li>How sure the system is about the problem type: {row['issue_margin']:.2f} (below {_review_margin():.2f} counts as unsure)</li>"
+        f"<li><b>Severity:</b> {escape(SEVERITY_LABELS.get(sev, sev))}, company minimum for this problem: {escape(str(row['policy_floor']))}</li>"
+        f"<li>Clear action to take: {'yes' if int(row['actionable']) else 'no'}. {escape(str(row['escalation_reason']))}</li>"
+        f"<li>Store <code>{escape(str(raw_store))}</code> in the data, matched {escape(STORE_METHOD_LABELS.get(row['store_method'], str(row['store_method'])))}"
+        f"{'' if bool(row['evidence_ok']) else '; cannot support an official warning'}</li>"
+    )
+    if bool(row.get("has_human_correction", False)):
+        tech += (f"<li>Corrected by a person to <code>{escape(str(row['human_issue_type_id']))}</code>, "
+                 f"{escape(str(row['human_severity']).capitalize())}. Reason: {escape(str(row['human_correction_reason'] or 'none given'))}. "
+                 "The official result is unchanged.</li>")
+    return f"""<details class="k-ib k-sev-{sev}"{' open' if open_ else ''}>
+        <summary>
+            <div class="k-ib-main">
+                <div class="k-ib-top">{urgency_badge(sev)}<b>{escape(str(row['issue_type']))}</b>{flags}</div>
+                <p class="k-ib-text">{escape(str(row['text']))}</p>
+                <div class="k-ib-meta"><span class="k-ib-store">{escape(str(store))}</span><span>{when:%d %b, %H:%M}</span><span>{escape(channel)}</span><span>{escape(lang)}</span>{rating}</div>
+            </div>
+            <span class="k-chev" aria-hidden="true"></span>
+        </summary>
+        <div class="k-ib-body">
+            <div class="k-fields">{kit_field('Who fixes it', escape(str(row['owner_function'])))}{kit_field('What to do', escape(step))}</div>
+            {note}
+            <details class="k-tech"><summary>Technical details</summary><ul>{tech}</ul></details>
+        </div>
+    </details>"""
+
+
+def _render_correction_form(shown: pd.DataFrame, tax: pd.DataFrame, *, key_prefix: str) -> None:
+    with st.expander("Correct a message"):
+        st.caption("If the system got a message wrong, fix it here. Your correction is kept separately and never changes the official results or the model.")
+        ids = shown["feedback_id"].tolist()
+        labels = {r.feedback_id: f"{str(r.text)[:70]}{'…' if len(str(r.text)) > 70 else ''} ({r.store_name if pd.notna(r.store_name) else 'store not named'})"
+                  for r in shown.itertuples()}
+        selected_id = st.selectbox("Which message?", ids, format_func=labels.get, key=f"{key_prefix}_select_fid")
+        row = shown[shown["feedback_id"].eq(selected_id)].iloc[0]
+        has_hc = bool(row.get("has_human_correction", False))
+        db_path = active_db_path()
+        issue_ids = tax["issue_type_id"].tolist()
+        issue_names = dict(zip(tax["issue_type_id"], tax["issue_type"]))
+        default_issue = row["human_issue_type_id"] if has_hc and pd.notna(row["human_issue_type_id"]) else row["issue_type_id"]
+        default_sev = row["human_severity"] if has_hc and pd.notna(row["human_severity"]) else row["severity"]
+        default_act = int(row["human_actionable"]) if has_hc and pd.notna(row["human_actionable"]) else int(row["actionable"])
+        default_store = (str(row["human_store_id"]) if has_hc and pd.notna(row.get("human_store_id"))
+                         else (str(row["store_id_resolved"]) if pd.notna(row["store_id_resolved"]) else ""))
+        with st.form(f"{key_prefix}_hc_form_{selected_id}", border=False):
+            a, b = st.columns(2)
+            corr_issue = a.selectbox("Problem type", issue_ids, index=issue_ids.index(default_issue) if default_issue in issue_ids else 0,
+                                     format_func=lambda code: issue_names.get(code, code))
+            corr_sev = b.selectbox("How urgent", SEVERITIES, index=SEVERITIES.index(default_sev) if default_sev in SEVERITIES else 0,
+                                   format_func=urgency_words)
+            corr_act = a.selectbox("Clear action to take?", [1, 0], index=0 if default_act == 1 else 1,
+                                   format_func=lambda v: "Yes" if v == 1 else "No")
+            corr_store = b.text_input("Store ID (optional)", value=default_store)
+            corr_reason = st.text_input("Correction reason", value=str(row.get("human_correction_reason", "") or ""),
+                                        placeholder="For example: the message describes a child falling, so it is urgent")
+            reviewer = st.text_input("Your name", value=str(row.get("human_reviewer", "") or "") or "Reviewer")
+            save_col, clear_col = st.columns(2)
+            save_hc = save_col.form_submit_button("Save human correction", type="primary", width="stretch")
+            clear_hc = clear_col.form_submit_button("Clear correction", width="stretch", disabled=not has_hc)
+            if save_hc:
+                upsert_human_correction(
+                    selected_id, official_issue_type_id=str(row["issue_type_id"]), official_severity=str(row["severity"]),
+                    official_actionable=int(row["actionable"]), corrected_issue_type_id=corr_issue, corrected_severity=corr_sev,
+                    corrected_actionable=corr_act, corrected_store_id=corr_store, correction_reason=corr_reason,
+                    reviewer=reviewer, db_path=db_path,
+                )
+                st.rerun()
+            if clear_hc:
+                delete_human_correction(selected_id, reviewer=reviewer, db_path=db_path)
+                st.rerun()
+
+
+def render_messages(df: pd.DataFrame, tax: pd.DataFrame, *, key: str, allow_correction: bool = False,
+                    page_size: int = 10, empty: str = "No messages here.") -> None:
+    """Messages as an inbox: the most urgent first, ten to a page. Click one to open it."""
     if df.empty:
-        st.info("No records match the current selection.")
+        st.info(empty)
         return
-    disp = _format_display_records(df.head(max_rows))
-    if len(df) > max_rows:
-        st.caption(f"Showing first {max_rows:,} of {len(df):,} matching records (export CSV for all rows).")
-    st.dataframe(disp, hide_index=True, width="stretch")
-    st.download_button(
-        f"Download filtered records CSV ({len(df):,})",
-        df.to_csv(index=False),
-        file_name=f"vos_records_{key}.csv",
-        mime="text/csv",
-        key=f"dl_{key}",
-    )
+    df = df.sort_values(["severity", "created_at"], ascending=[True, False],
+                        key=lambda s: s.map({"critical": 0, "high": 1, "medium": 2, "low": 3}) if s.name == "severity" else s)
+    pages = (len(df) + page_size - 1) // page_size
+    page = 1
+    result_set = hashlib.sha256(pd.util.hash_pandas_object(df.feedback_id, index=False).values.tobytes()).digest()
+    if result_set != st.session_state.get(f"{key}_result_set"):
+        st.session_state[f"{key}_result_set"] = result_set
+        st.session_state.pop(f"{key}_results_page", None)
+    if st.session_state.get(f"{key}_results_page", 1) > pages:
+        st.session_state.pop(f"{key}_results_page", None)
+    head, pager, download = st.columns([3, 1, 1], vertical_alignment="bottom")
+    head.markdown(f"**{_plural(len(df), 'message')}**" + (", most urgent first. Click one to open it." if len(df) > 1 else ". Click it to open it."))
+    if pages > 1:
+        page = pager.number_input(f"Page (of {pages:,})", 1, pages, key=f"{key}_results_page")
+    download.download_button("Download", lambda: df.to_csv(index=False), file_name=f"messages_{key}.csv",
+                             mime="text/csv", key=f"dl_{key}", icon=":material/download:", width="stretch")
+    start = (page - 1) * page_size
+    shown = df.iloc[start:start + page_size]
+    items = "".join(message_item_html(r, open_=(i == 0 and start == 0)) for i, (_, r) in enumerate(shown.iterrows()))
+    st.html(f'<div class="k-wrap"><div class="k-inbox">{items}</div></div>')
+    if pages > 1:
+        st.caption(f"Showing {start + 1:,} to {start + len(shown):,} of {len(df):,}. Change the page number above to see more.")
+    if allow_correction:
+        _render_correction_form(shown, tax, key_prefix=key)
 
 
-def render_metrics(df: pd.DataFrame, alerts_in_scope: pd.DataFrame) -> None:
-    """Render top KPI strip."""
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Feedback", f"{len(df):,}")
-    c2.metric("Actionable", f"{int(df['actionable'].sum()):,}" if not df.empty else "0")
-    hc_cnt = int(df["severity"].isin(["high", "critical"]).sum()) if not df.empty else 0
-    crit_cnt = int(df["severity"].eq("critical").sum()) if not df.empty else 0
-    c3.metric(
-        "High / Critical",
-        f"{hc_cnt:,}",
-        delta=f"{crit_cnt} critical" if crit_cnt else None,
-        delta_color="off",
-        delta_arrow="off",
-    )
-    c4.metric("Emerging alerts (week)", f"{len(alerts_in_scope)}")
-    stores_cnt = int(df[df["is_operational"]]["store_id_resolved"].nunique()) if not df.empty else 0
-    c5.metric("Affected stores", f"{stores_cnt}")
+TREND_SENTENCE = {"Rising": "More than last week", "Falling": "Fewer than last week",
+                  "Steady": "About the same as last week", "No data": "New this week"}
 
 
-def render_evidence_drilldown(
-    df: pd.DataFrame,
-    tax: pd.DataFrame,
-    *,
-    key_prefix: str,
-    allow_workflow: bool = True,
-    allow_correction: bool = False,
-) -> None:
-    """Interactive original-evidence drilldown with optional workflow & human annotation forms."""
-    if df.empty:
+def top_issue_table(top_tbl: pd.DataFrame, limit: int | None = None) -> None:
+    """Problems this week as a ranked list, with plain words for urgency and trend."""
+    t = top_tbl.head(limit) if limit else top_tbl
+    rows = []
+    for rank, r in enumerate(t.itertuples(), 1):
+        trend, direction = trend_words(r.trend_pp)
+        stores = f", {_plural(int(r.affected_stores), 'store')}" if int(r.affected_stores) > 1 else ""
+        rows.append(f"""<div class="k-item"><span class="k-rank">{rank}</span>
+            <div class="k-item-main"><b>{escape(str(r.issue_type))}</b>
+                <p class="k-muted">{escape(str(r.owner_function))}: {escape(get_action_details(r.issue_type_id)['step'])}</p></div>
+            <div class="k-item-side">{urgency_badge(r.severity)}
+                <span class="k-count">{_plural(int(r.complaints), 'complaint')}{stores}</span>
+                <span class="k-trend k-{direction}">{escape(TREND_SENTENCE.get(trend, trend))}</span></div></div>""")
+    st.html('<div class="k-wrap"><div class="k-list">' + "".join(rows) + "</div></div>")
+
+
+# ==============================================================================
+# Overview
+# ==============================================================================
+def held_back_alarms(scoped: pd.DataFrame, week: pd.Timestamp) -> pd.DataFrame:
+    """Store + issue pairs that passed the alarm line this week but raised no new alert."""
+    art = active_artifacts_dir()
+    trace = load_trace(art, _artifacts_cache_token(art))
+    if trace.empty:
+        return trace
+    return trace[
+        trace["week_start"].eq(pd.Timestamp(week).strftime("%Y-%m-%d"))
+        & trace["store_id"].isin(set(scoped["store_id_resolved"].dropna().unique()))
+        & trace["decision"].isin(["suppressed_repeat", "over_weekly_limit"])
+    ]
+
+
+def open_alert_week(date):
+    st.session_state["report_week"] = pd.Timestamp(date)
+    st.session_state["workspace_page"] = "Emerging issues"
+    st.session_state["em_view"] = "This week"
+
+
+def go_to_workspace(page, prefix):
+    if prefix == "brief" and st.session_state.get("region_filter") == "All regions":
+        chosen = st.session_state["reg_brief_picker"]
+        st.session_state["region_filter"] = CHAIN_WIDE_OPTION if chosen == CHAIN_WIDE else chosen
+    st.session_state["workspace_page"] = page
+
+
+def weekly_priorities(scoped, cur, ff, week, tax, *, prefix, chain=False):
+    top = summary(scoped, week, flags=ff)
+    if chain and not top.empty:
+        top = top[top.actionable_count.gt(0)]
+    if top.empty:
+        st.info("No eligible operational issues in this selection.")
+    else:
+        st.html(hero(scoped, cur, week, top.iloc[0]))
+
+    work, alerts = st.columns(2)
+    count = int(cur.severity.eq("critical").sum())
+    work.button(f"See the {_plural(count, 'urgent message')}" if count else "No urgent messages", disabled=not count, icon=":material/priority_high:",
+                key=f"{prefix}_critical", width="stretch", type="primary",
+                on_click=open_critical, args=(prefix,))
+    alerts.button(f"See the {_plural(len(ff), 'warning')}" if len(ff) else "See past warnings", icon=":material/campaign:",
+                  key=f"{prefix}_alerts", width="stretch",
+                  on_click=go_to_workspace, args=("Emerging issues", prefix))
+    if top.empty:
         return
+    st.subheader("Top problems this week", anchor=False)
+    st.caption("Click a row to see what a customer wrote. The share change is in percentage points since last week.")
+    st.html(ranked_list(top, cur))
+    with st.expander("Read the messages about one problem"):
+        issue = st.selectbox("Problem", top.issue_type_id.tolist(), key=f"{prefix}_drill_issue",
+                             format_func=dict(zip(top.issue_type_id, top.issue_type)).get)
+        render_messages(cur[cur.issue_type_id.eq(issue)], tax, key=f"{prefix}_ev")
 
-    st.subheader("Original evidence drilldown & action triage")
-    sample_df = df.sort_values(
-        ["severity", "created_at"],
-        ascending=[True, False],
-        key=lambda s: s.map({"critical": 0, "high": 1, "medium": 2, "low": 3}) if s.name == "severity" else s,
-    ).head(250)
 
-    label_map = {
-        r.feedback_id: (
-            f"{r.feedback_id} · [{SEVERITY_LABELS.get(r.severity, r.severity)}] · "
-            f"{r.issue_type_id} {r.issue_type[:28]} · "
-            f"{r.store_name if pd.notna(r.store_name) else 'Unresolved store'} · "
-            f"{str(r.text)[:45]}"
-        )
-        for r in sample_df.itertuples(index=False)
-    }
-    selected_id = st.selectbox(
-        "Inspect original record",
-        list(label_map.keys()),
-        format_func=lambda fid: label_map[fid],
-        key=f"{key_prefix}_select_fid",
-    )
-    row = df[df["feedback_id"].eq(selected_id)].iloc[0]
+def open_critical(prefix):
+    go_to_workspace("Explore", prefix)
+    clear_filters("exp")
+    st.session_state.update(exp_view="Search feedback",
+                            exp_scope_mode="Selected reporting week", exp_sev=["critical"])
 
-    # Card with raw evidence + immutable official prediction
-    c_left, c_right = st.columns([1.3, 1.0])
-    with c_left:
+
+def open_all_messages(prefix):
+    go_to_workspace("Explore", prefix)
+    clear_filters("exp")
+    st.session_state.update(exp_view="Search feedback", exp_scope_mode="Selected reporting week")
+
+
+def _plural(n: int, word: str, many: str | None = None) -> str:
+    return f"{n:,} {word if n == 1 else (many or word + 's')}"
+
+
+def _change_words(now: int, before: int | None) -> tuple[str, str]:
+    """Plain words for a week-on-week change, and whether it is worse, better or flat."""
+    if before is None:
+        return "No data for last week", "flat"
+    if now == before:
+        return "Same as last week", "flat"
+    diff = abs(now - before)
+    return (f"{diff:,} more than last week", "up") if now > before else (f"{diff:,} fewer than last week", "down")
+
+
+def home_top_html(total: int, before: int | None, urgent: int, warnings: int, stores: int, scope: str, dates: str) -> str:
+    """The first row: a dark summary card and three small number cards."""
+    if urgent:
+        status, tone = "Needs attention today", "red"
+    elif warnings:
+        status, tone = "Keep an eye on it", "amber"
+    else:
+        status, tone = "All calm", "green"
+    if before is None:
+        delta = '<span class="k-pill">No data for last week</span>'
+    else:
+        diff = total - before
+        arrow = "▲" if diff > 0 else ("▼" if diff < 0 else "")
+        delta = f'<span class="k-pill">{arrow} {abs(diff):,}</span><span class="k-dim">compared with last week</span>'
+    def stat(icon, label, value, note, tone_cls=""):
+        return f"""<div class="k-card k-stat {tone_cls}"><div class="k-stat-head"><span class="k-icon">{icon}</span>{escape(label)}</div>
+            <div class="k-stat-value">{value}</div><p class="k-muted">{escape(note)}</p></div>"""
+    return f"""<div class="k-wrap"><div class="k-bento">
+        <div class="k-card k-dark k-hero">
+            <div class="k-stat-head"><span class="k-dot k-{tone}"></span>{status}</div>
+            <div class="k-hero-value">{total:,}<span> messages</span></div>
+            <div class="k-hero-delta">{delta}</div>
+            <p class="k-hero-scope">{escape(scope)}, {escape(dates)}</p>
+        </div>
+        {stat("!", "Urgent", f"{urgent:,}", "Someone could get hurt or sick. Deal with these today.", "k-alert" if urgent else "")}
+        {stat("↗", "Warnings", f"{warnings:,}", "Stores where one problem is suddenly growing fast.")}
+        {stat("⌂", "Stores with complaints", f"{stores:,}", "Stores with at least one complaint this week.")}
+    </div></div>"""
+
+
+def home_problem_rows_html(top: pd.DataFrame, prev: pd.DataFrame) -> str:
+    prev_counts = prev[prev["is_operational"].astype(bool)]["issue_type_id"].value_counts() if not prev.empty else None
+    rows = []
+    for rank, row in enumerate(top.head(5).itertuples(), 1):
+        before = None if prev_counts is None else int(prev_counts.get(row.issue_type_id, 0))
+        change, direction = _change_words(int(row.complaints), before)
+        step = get_action_details(row.issue_type_id, row.owner_function, row.severity)["step"]
+        where = _plural(int(row.affected_stores), "store") if row.affected_stores else "no store named"
+        rows.append(f"""<div class="k-item">
+            <span class="k-rank">{rank}</span>
+            <div class="k-item-main"><b>{escape(str(row.issue_type))}</b>
+                <p class="k-muted">{escape(str(row.owner_function))}: {escape(step)}</p></div>
+            <div class="k-item-side">{urgency_badge(row.severity)}
+                <span class="k-count">{_plural(int(row.complaints), 'complaint')}, {escape(where)}</span>
+                <span class="k-trend k-{direction}">{escape(change)}</span></div>
+        </div>""")
+    return '<div class="k-wrap"><div class="k-list">' + "".join(rows) + "</div></div>"
+
+
+def home_insight_html(cur: pd.DataFrame, prev: pd.DataFrame, names: dict) -> str:
+    now = cur[cur["is_operational"].astype(bool)]["issue_type_id"].value_counts()
+    before = prev[prev["is_operational"].astype(bool)]["issue_type_id"].value_counts() if not prev.empty else pd.Series(dtype=int)
+    change = now.sub(before, fill_value=0).sort_values(ascending=False)
+    if prev.empty or change.empty or change.iloc[0] <= 0:
+        text = "No problem grew compared with last week."
+    else:
+        code, diff = change.index[0], int(change.iloc[0])
+        text = f"{names.get(code, code)} went up the most: {_plural(diff, 'complaint')} more than last week."
+    return f"""<div class="k-wrap"><div class="k-card k-dark k-insight"><div class="k-stat-head"><span class="k-icon">✦</span>Biggest change</div>
+        <p>{escape(text)}</p></div></div>"""
+
+
+def home_latest_html(cur: pd.DataFrame) -> str:
+    urgent = cur[cur["severity"].eq("critical")].sort_values("created_at", ascending=False).head(4)
+    if urgent.empty:
+        return '<div class="k-wrap"><p class="k-muted">No urgent messages this week.</p></div>'
+    items = []
+    for r in urgent.itertuples():
+        text = str(r.text)
+        text = text if len(text) <= 150 else text[:147].rsplit(" ", 1)[0] + "…"
+        store = r.store_name if pd.notna(r.store_name) else "Store not named"
+        items.append(f"""<div class="k-item"><div class="k-item-main"><b>{escape(str(r.issue_type))}</b>
+            <p class="k-quote-sm">“{escape(text)}”</p></div>
+            <div class="k-item-side"><span class="k-count">{escape(str(store))}</span><span class="k-dim2">{pd.Timestamp(r.created_at):%d %b, %H:%M}</span></div></div>""")
+    return '<div class="k-wrap"><div class="k-list">' + "".join(items) + "</div></div>"
+
+
+def home_where_html(cur: pd.DataFrame, region: str) -> str:
+    ops = cur[cur["is_operational"].astype(bool)]
+    by = "region" if region == "All regions" else "store_name"
+    counts = ops[by].fillna("No store named" if by == "store_name" else "Online orders (no store)").value_counts().head(6)
+    if counts.empty:
+        return '<div class="k-wrap"><p class="k-muted">No complaints this week.</p></div>'
+    peak = counts.iloc[0]
+    bars = "".join(f"""<div class="k-bar-row"><span>{escape(str(name))}</span><b>{n:,}</b>
+        <div class="k-bar"><i style="width:{100 * n / peak:.1f}%"></i></div></div>""" for name, n in counts.items())
+    return f'<div class="k-wrap"><div class="k-bars">{bars}</div></div>'
+
+
+def page_home(scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, week: pd.Timestamp, region: str, tax: pd.DataFrame) -> None:
+    prev = scoped[scoped["week_start"].eq(pd.Timestamp(week) - pd.Timedelta(days=7))]
+    total, urgent, warnings = len(cur), int(cur["severity"].eq("critical").sum()), len(ff)
+    stores = int(cur[cur["is_operational"].astype(bool)]["store_id_resolved"].nunique())
+    week_end = pd.Timestamp(week) + pd.Timedelta(days=6)
+    scope = "Online orders and messages that name no store" if region == CHAIN_WIDE_OPTION else (
+        "Every region" if region == "All regions" else f"{region} region")
+    st.html(home_top_html(total, len(prev) if not prev.empty else None, urgent, warnings, stores, scope,
+                          f"{pd.Timestamp(week):%d %b} to {week_end:%d %b %Y}"))
+
+    top = summary(scoped, week, flags=ff)
+    if region == CHAIN_WIDE_OPTION and not top.empty:
+        top = top[top.actionable_count.gt(0)]
+
+    left, right = st.columns([2, 1], gap="medium")
+    with left.container(border=True, key="home_fix"):
+        st.subheader("Fix these first", anchor=False)
+        st.caption("The problems that matter most this week: how serious, how often and how many stores.")
+        if top.empty:
+            st.info("Nothing needs fixing in this selection. Try another week or region at the top of the page.")
+        else:
+            st.html(home_problem_rows_html(top, prev))
+            st.button(f"See all {len(top)} problems", key="home_fix_list", icon=":material/arrow_forward:",
+                      on_click=go_to_workspace, args=("Action centre", "home"))
+    with right:
+        st.html(home_insight_html(cur, prev, dict(zip(tax.issue_type_id, tax.issue_type))))
+        with st.container(border=True, key="home_quick"):
+            st.subheader("Quick actions", anchor=False)
+            a, b = st.columns(2)
+            a.button(f"Urgent ({urgent})", key="home_critical", width="stretch", disabled=not urgent,
+                     icon=":material/priority_high:", on_click=open_critical, args=("home",))
+            b.button("Warnings", key="home_alerts", width="stretch", icon=":material/campaign:",
+                     on_click=go_to_workspace, args=("Emerging issues", "home"))
+            c, d = st.columns(2)
+            c.button("Search messages", key="home_all", width="stretch", disabled=not total,
+                     icon=":material/search:", on_click=open_all_messages, args=("home",))
+            d.button("Weekly report", key="home_report", width="stretch", icon=":material/description:",
+                     on_click=go_to_workspace, args=("Weekly reports", "home"))
+
+    left, right = st.columns([2, 1], gap="medium")
+    with left.container(border=True):
+        st.subheader("Latest urgent messages", anchor=False)
+        st.html(home_latest_html(cur))
+    with right.container(border=True):
+        st.subheader("Where the complaints are", anchor=False)
+        st.html(home_where_html(cur, region))
+
+    with st.expander("What do the words on this site mean?"):
         st.markdown(
-            f"**Original Evidence (`{row['feedback_id']}`)** &nbsp; {severity_badge_html(row['severity'])}",
-            unsafe_allow_html=True,
+            "- **Message**: anything a customer or staff member wrote: a review, an app rating, a call to the help line or a shift note.\n"
+            "- **Complaint**: a message about something a store team can fix.\n"
+            "- **Urgent**: someone could get hurt or sick, like expired food, pests or a wet floor. Deal with it today.\n"
+            "- **Warning**: one store suddenly gets many more complaints about the same thing than it normally does.\n"
+            "- **Region**: a group of stores. Messages that name no store, like most online orders, are under *Online orders (no store)*."
         )
-        st.info(str(row["text"]))
-        meta_cols = st.columns(3)
-        meta_cols[0].caption(f"**Channel:** {CHANNEL_LABELS.get(row['channel'], row['channel'])}")
-        meta_cols[1].caption(f"**Created:** {pd.Timestamp(row['created_at']):%d %b %Y %H:%M}")
-        rating_txt = f"{int(row['rating'])}/5" if pd.notna(row["rating"]) else "N/A"
-        meta_cols[2].caption(f"**Rating:** {rating_txt} · **Lang:** `{row['lang']}`")
-
-        raw_store = row["store_id_original_raw"] if pd.notna(row["store_id_original_raw"]) else "Missing"
-        res_store = (
-            f"{row['store_name']} ({row['store_id_resolved']})"
-            if pd.notna(row["store_id_resolved"])
-            else "Unresolved"
-        )
-        st.caption(
-            f"**Original `store_id`:** `{raw_store}` → **Resolved:** {res_store} "
-            f"(`{row['store_method']}`, conf `{row['store_confidence']:.1f}`, "
-            f"evidence_ok=`{bool(row['evidence_ok'])}`)"
-        )
-        st.caption(f"**Uncertainty reasons:** {row['uncertainty_reasons']}")
-
-    with c_right:
-        st.markdown("**Official Prediction (Immutable)**")
-        st.write(f"**Issue:** `{row['issue_type_id']}` — {row['issue_type']}")
-        if row["issue_description"]:
-            st.caption(row["issue_description"])
-        st.write(
-            f"**Severity:** `{SEVERITY_LABELS.get(row['severity'], row['severity'])}` "
-            f"(policy floor: `{row['policy_floor']}`) · **Actionable:** `{int(row['actionable'])}`"
-        )
-        st.write(f"**Owner:** {row['owner_function']} · **Margin:** `{row['issue_margin']:.3f}`")
-        st.caption(f"**Escalation reason:** {row['escalation_reason']}")
-        st.success(f"**Recommended action:** {row['recommended_action']}")
-
-    # Show current local state overlay if present
-    db_path = active_db_path()
-    wf_existing = get_workflow_status(feedback_item_key(selected_id), db_path=db_path)
-    has_hc = bool(row.get("has_human_correction", False))
-    if wf_existing or has_hc:
-        b1, b2 = st.columns(2)
-        if wf_existing:
-            b1.info(
-                f"Workflow status: **{STATUS_LABELS.get(wf_existing['status'], wf_existing['status'])}** "
-                f"· Owner: `{wf_existing['owner'] or 'Unassigned'}` · Updated: `{wf_existing['updated_at']}`"
-            )
-        if has_hc:
-            b2.warning(
-                f"Human annotation (separate from official predictions): "
-                f"`{row['human_issue_type_id']}` · `{str(row['human_severity']).upper()}` · "
-                f"actionable=`{int(row['human_actionable'])}` · Reason: {row['human_correction_reason'] or '—'}"
-            )
-
-    if allow_workflow or allow_correction:
-        t_cols = st.columns(2 if (allow_workflow and allow_correction) else 1)
-        col_idx = 0
-
-        if allow_workflow:
-            with t_cols[col_idx]:
-                with st.form(f"{key_prefix}_wf_form_{selected_id}"):
-                    st.markdown("**Update Workflow Status** *(persisted in local_state)*")
-                    cur_status = wf_existing["status"] if wf_existing else "open"
-                    status_idx = WORKFLOW_STATUSES.index(cur_status) if cur_status in WORKFLOW_STATUSES else 0
-                    new_status = st.selectbox(
-                        "Status",
-                        WORKFLOW_STATUSES,
-                        index=status_idx,
-                        format_func=lambda s: STATUS_LABELS[s],
-                    )
-                    new_owner = st.text_input(
-                        "Assigned owner",
-                        value=wf_existing["owner"] if wf_existing else str(row["owner_function"]),
-                    )
-                    new_notes = st.text_area(
-                        "Action / verification notes",
-                        value=wf_existing["notes"] if wf_existing else "",
-                        height=70,
-                    )
-                    actor = st.text_input("Updated by", value="Duty Manager")
-                    if st.form_submit_button("Save workflow status"):
-                        upsert_workflow_status(
-                            feedback_item_key(selected_id),
-                            new_status,
-                            item_type="feedback",
-                            owner=new_owner,
-                            notes=new_notes,
-                            updated_by=actor,
-                            feedback_id=selected_id,
-                            store_id=str(row["store_id_resolved"]) if pd.notna(row["store_id_resolved"]) else None,
-                            issue_type_id=str(row["issue_type_id"]),
-                            db_path=db_path,
-                        )
-                        st.success(f"Saved workflow status '{STATUS_LABELS[new_status]}' for {selected_id}.")
-                        st.rerun()
-            col_idx += 1
-
-        if allow_correction:
-            with t_cols[col_idx]:
-                issue_ids = tax["issue_type_id"].tolist()
-                issue_names = dict(zip(tax["issue_type_id"], tax["issue_type"]))
-                default_issue = (
-                    row["human_issue_type_id"] if has_hc and pd.notna(row["human_issue_type_id"]) else row["issue_type_id"]
-                )
-                default_sev = (
-                    row["human_severity"] if has_hc and pd.notna(row["human_severity"]) else row["severity"]
-                )
-                default_act = (
-                    int(row["human_actionable"]) if has_hc and pd.notna(row["human_actionable"]) else int(row["actionable"])
-                )
-                default_store = (
-                    str(row["human_store_id"])
-                    if has_hc and pd.notna(row.get("human_store_id"))
-                    else (str(row["store_id_resolved"]) if pd.notna(row["store_id_resolved"]) else "")
-                )
-
-                with st.form(f"{key_prefix}_hc_form_{selected_id}"):
-                    st.markdown("**Optional Human Correction** *(never alters official submission or training)*")
-                    corr_issue = st.selectbox(
-                        "Corrected issue type",
-                        issue_ids,
-                        index=issue_ids.index(default_issue) if default_issue in issue_ids else 0,
-                        format_func=lambda code: f"{code} · {issue_names.get(code, code)}",
-                    )
-                    corr_sev = st.selectbox(
-                        "Corrected severity",
-                        SEVERITIES,
-                        index=SEVERITIES.index(default_sev) if default_sev in SEVERITIES else 0,
-                        format_func=lambda s: SEVERITY_LABELS[s],
-                    )
-                    corr_act = st.selectbox(
-                        "Corrected actionable",
-                        [1, 0],
-                        index=0 if default_act == 1 else 1,
-                        format_func=lambda v: "1 — Actionable" if v == 1 else "0 — Not actionable",
-                    )
-                    corr_store = st.text_input("Corrected store_id (optional)", value=default_store)
-                    corr_reason = st.text_input(
-                        "Correction reason",
-                        value=str(row.get("human_correction_reason", "")),
-                        placeholder="e.g. Tamil complaint mentions child fall — critical safety",
-                    )
-                    reviewer = st.text_input("Reviewer", value=str(row.get("human_reviewer", "")) or "QA Reviewer")
-                    c_btn1, c_btn2 = st.columns(2)
-                    save_hc = c_btn1.form_submit_button("Save human correction")
-                    clear_hc = c_btn2.form_submit_button("Clear correction")
-                    if save_hc:
-                        upsert_human_correction(
-                            selected_id,
-                            official_issue_type_id=str(row["issue_type_id"]),
-                            official_severity=str(row["severity"]),
-                            official_actionable=int(row["actionable"]),
-                            corrected_issue_type_id=corr_issue,
-                            corrected_severity=corr_sev,
-                            corrected_actionable=corr_act,
-                            corrected_store_id=corr_store,
-                            correction_reason=corr_reason,
-                            reviewer=reviewer,
-                            db_path=db_path,
-                        )
-                        st.success(f"Recorded separate human annotation for {selected_id}. Official prediction preserved.")
-                        st.rerun()
-                    if clear_hc:
-                        delete_human_correction(selected_id, reviewer=reviewer, db_path=db_path)
-                        st.info(f"Cleared human annotation for {selected_id}.")
-                        st.rerun()
 
 
-# ==============================================================================
-# Page 1: Executive overview
-# ==============================================================================
-def page_executive(scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, alerts_causal: pd.DataFrame, week: pd.Timestamp, region: str, tax: pd.DataFrame) -> None:
-    render_metrics(cur, ff)
+def render_store_replay(scoped: pd.DataFrame, alerts_causal: pd.DataFrame, week: pd.Timestamp, region: str) -> None:
+    st.caption("Follow one store week by week and watch a problem grow. One mention is one message about this problem.")
+    render_replay(scoped, alerts_causal, week, region)
+    history = alerts_causal[alerts_causal.store_id.isin(scoped.store_id_resolved.dropna())]
+    if not history.empty:
+        dates = sorted(history.as_of_week_start.unique())
+        with st.expander("Open the messages behind a past warning"):
+            selected = st.selectbox("Week of the warning", dates, format_func=lambda d: pd.Timestamp(d).strftime("%d %b %Y"))
+            st.button("Show the messages and who should act", on_click=open_alert_week, args=(selected,))
 
-    if not ff.empty:
-        alert_txt = " | ".join(
-            f"{r['store_name']} · {r['issue_type_id']} (first detected {pd.Timestamp(r['first_detected_week']):%d %b}, obs {r['observed']:.0f} vs exp {r['expected']:.2f})"
-            for r in ff.to_dict("records")
-        )
-        st.warning(f"**Emerging alert(s) this week:** {alert_txt}")
 
-    top_tbl = summary(scoped, week, flags=ff)
-
-    # Row 1 charts: Weekly trend (with selected week marker) + Severity mix by region
+def render_compare_regions(scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, week: pd.Timestamp, region: str) -> None:
+    prev = scoped[scoped["week_start"].eq(pd.Timestamp(week) - pd.Timedelta(days=7))]
+    render_metrics(cur, ff, prev)
     c_left, c_right = st.columns(2)
     with c_left:
-        st.subheader("Weekly feedback, actionable & high/critical trend")
+        st.subheader("Weekly trend")
         weekly = (
-            scoped.groupby("week_start", as_index=False)
+            scoped[scoped.week_start.le(week)].groupby("week_start", as_index=False)
             .agg(
                 Feedback=("feedback_id", "size"),
                 Actionable=("actionable", "sum"),
@@ -1010,49 +1237,41 @@ def page_executive(scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, al
             )
             .rename(columns={"High_Critical": "High / Critical"})
         )
-        if not weekly.empty:
-            melted = weekly.melt(id_vars="week_start", var_name="Metric", value_name="Count")
-            line = (
-                alt.Chart(melted)
-                .mark_line(point=True)
-                .encode(
-                    x=alt.X("week_start:T", title="Week starting"),
-                    y=alt.Y("Count:Q", title="Records"),
-                    color=alt.Color(
-                        "Metric:N",
-                        scale=alt.Scale(
-                            domain=["Feedback", "Actionable", "High / Critical"],
-                            range=["#123b4a", "#087e80", "#b91c1c"],
-                        ),
-                    ),
-                    tooltip=[alt.Tooltip("week_start:T", title="Week"), "Metric:N", "Count:Q"],
-                )
+        melted = weekly.melt(id_vars="week_start", var_name="Metric", value_name="Count")
+        line = (
+            alt.Chart(melted)
+            .mark_line(point=True)
+            .encode(
+                x=alt.X("week_start:T", title="Week starting"),
+                y=alt.Y("Count:Q", title="Records"),
+                color=alt.Color("Metric:N", title=None, scale=alt.Scale(
+                    domain=["Feedback", "Actionable", "High / Critical"], range=["#27272a", CHART_GREEN, "#b91c1c"])),
+                tooltip=[alt.Tooltip("week_start:T", title="Week"), "Metric:N", "Count:Q"],
             )
-            rule = (
-                alt.Chart(pd.DataFrame({"week_start": [pd.Timestamp(week)]}))
-                .mark_rule(color="#d97706", strokeDash=[4, 4], strokeWidth=2)
-                .encode(x="week_start:T")
-            )
-            st.altair_chart(
-                _style_chart(line + rule, height=280),
-                width="stretch",
-                theme=None,
-                alt="Line chart of weekly feedback, actionable complaints, and high or critical complaints.",
-            )
-        else:
-            st.info("No weekly data available.")
+        )
+        rule = (
+            alt.Chart(pd.DataFrame({"week_start": [pd.Timestamp(week)]}))
+            .mark_rule(color="#d97706", strokeDash=[4, 4], strokeWidth=2)
+            .encode(x="week_start:T")
+        )
+        st.altair_chart(_style_chart(line + rule, height=280), width="stretch", theme=None,
+                        alt="Line chart of weekly feedback, actionable complaints, and high or critical complaints.")
+        st.caption("The dashed line marks the selected week.")
 
     with c_right:
-        st.subheader("Severity mix by region (selected week)")
-        sev_reg = cur.dropna(subset=["region"]).groupby(["region", "severity"], as_index=False).size()
-        if not sev_reg.empty:
+        st.subheader("Severity by region")
+        sev_reg = cur.assign(region=cur["region"].fillna(UNKNOWN_REGION)).groupby(["region", "severity"], as_index=False).size()
+        if sev_reg.empty:
+            st.info("No records in this selection.")
+        else:
             sev_reg["severity_text"] = sev_reg["severity"].map(SEVERITY_LABELS)
+            regions = sorted(r for r in sev_reg["region"].unique() if r != UNKNOWN_REGION)
             chart = (
                 alt.Chart(sev_reg)
                 .mark_bar()
                 .encode(
-                    x=alt.X("region:N", title="Region", axis=alt.Axis(labelAngle=0)),
-                    y=alt.Y("size:Q", title="Feedback count", stack="zero"),
+                    y=alt.Y("region:N", title="", sort=regions + [UNKNOWN_REGION]),
+                    x=alt.X("size:Q", title="Feedback records", stack="zero"),
                     color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
                     order=alt.Order("severity_order:Q"),
                     tooltip=["region:N", alt.Tooltip("severity_text:N", title="Severity"), alt.Tooltip("size:Q", title="Records")],
@@ -1061,111 +1280,67 @@ def page_executive(scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, al
                     severity_order="datum.severity == 'critical' ? 0 : datum.severity == 'high' ? 1 : datum.severity == 'medium' ? 2 : 3"
                 )
             )
-            st.altair_chart(
-                _style_chart(chart, height=280),
-                width="stretch",
-                theme=None,
-                alt="Stacked bar chart of feedback counts by region and severity.",
+            st.altair_chart(_style_chart(chart, height=280), width="stretch", theme=None,
+                            alt="Stacked bar chart of feedback counts by region and severity, including records with no identified store.")
+            unknown = int(cur["region"].isna().sum())
+            st.caption(
+                f"The bars add up to all {len(cur):,} records."
+                + (f" {unknown:,} of them name no store, so they belong to no region." if unknown else "")
             )
-        else:
-            st.info("No regional records in this selection.")
 
-    # Row 2 charts: Regional complaint rate + Top operational priorities
-    c2_left, c2_right = st.columns(2)
-    with c2_left:
-        st.subheader("Regional complaint rate (% of feedback)")
+    if region == "All regions":
+        st.subheader("Regions side by side", anchor=False)
         reg_agg = aggregate(cur.dropna(subset=["region"]), ["region"])
-        if not reg_agg.empty:
-            reg_agg["is_selected"] = reg_agg["region"].eq(region) if region != "All regions" else True
-            bar = (
-                alt.Chart(reg_agg)
-                .mark_bar()
-                .encode(
-                    y=alt.Y("region:N", sort="-x", title=""),
-                    x=alt.X("complaint_rate_pct:Q", title="Operational complaint rate (%)"),
-                    color=alt.condition(
-                        alt.datum.is_selected,
-                        alt.value("#087e80"),
-                        alt.value("#94a3b8"),
-                    ),
-                    tooltip=[
-                        "region:N",
-                        alt.Tooltip("complaint_rate_pct:Q", title="Rate (%)", format=".1f"),
-                        alt.Tooltip("operational_complaints:Q", title="Operational"),
-                        alt.Tooltip("total_feedback:Q", title="Total feedback"),
-                        alt.Tooltip("high_or_critical:Q", title="High/Critical"),
-                    ],
-                )
-            )
-            st.altair_chart(
-                _style_chart(bar, height=260, legend_bottom=False),
-                width="stretch",
-                theme=None,
-                alt="Horizontal bar chart of operational complaint rate percentage by region.",
-            )
-        else:
+        if reg_agg.empty:
             st.info("No regional comparison available for this week.")
-
-    with c2_right:
-        st.subheader("Top operational priorities (selected week)")
-        if not top_tbl.empty:
-            top8 = top_tbl.head(8).copy()
-            top8["severity_text"] = top8["severity"].map(SEVERITY_LABELS)
-            p_chart = (
-                alt.Chart(top8)
-                .mark_bar()
-                .encode(
-                    y=alt.Y("issue_type:N", sort="-x", title=""),
-                    x=alt.X("complaints:Q", title="Complaints this week"),
-                    color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Max severity"),
-                    tooltip=[
-                        "issue_type_id:N",
-                        "issue_type:N",
-                        "owner_function:N",
-                        alt.Tooltip("severity_text:N", title="Max severity"),
-                        "complaints:Q",
-                        alt.Tooltip("rate_pct:Q", title="Rate (%)", format=".1f"),
-                        alt.Tooltip("priority:Q", title="Priority", format=".1f"),
-                    ],
-                )
-            )
-            st.altair_chart(
-                _style_chart(p_chart, height=290, label_limit=220),
-                width="stretch",
-                theme=None,
-                alt="Horizontal bar chart of top operational issue types by complaint count and max severity.",
-            )
         else:
-            st.info("No operational issues in this selection.")
+            alert_regions = ff["region"].value_counts().to_dict() if not ff.empty else {}
+            reg_agg = reg_agg.sort_values("high_or_critical", ascending=False)
+            st.html(kit_table(
+                ["Region", "Messages", "Complaints", "Share that are complaints", "Urgent or serious", "Warnings"],
+                [[f"<b>{escape(str(r.region))}</b>", f"{int(r.total_feedback):,}", f"{int(r.operational_complaints):,}",
+                  f"{r.complaint_rate_pct:.0f}%", f"{int(r.high_or_critical):,}", f"{int(alert_regions.get(r.region, 0))}"]
+                 for r in reg_agg.itertuples()],
+                numeric=(1, 2, 3, 4, 5)))
 
-    st.subheader("What needs attention this week? (Priority action summary)")
-    if not top_tbl.empty:
-        disp_top = top_tbl.drop(columns=["quotes"]).copy()
-        disp_top["severity"] = disp_top["severity"].map(SEVERITY_LABELS).fillna(disp_top["severity"])
-        st.dataframe(disp_top, hide_index=True, width="stretch")
 
-        # Connected drilldown by selected issue type
-        sel_issue = st.selectbox(
-            "Drill down into original evidence for an issue type",
-            top_tbl["issue_type_id"].tolist(),
-            format_func=lambda code: f"{code} · {top_tbl.set_index('issue_type_id').loc[code, 'issue_type']}",
-            key="exec_drill_issue",
+# ==============================================================================
+# Emerging issues
+# ==============================================================================
+def render_detector_math(trace: pd.DataFrame, store_id: str, issue_type_id: str, week_str: str) -> None:
+    """Expandable technical explanation built only from values the detector computed."""
+    with st.expander("How the system decided (technical details)"):
+        t = trace[trace["store_id"].eq(store_id) & trace["issue_type_id"].eq(issue_type_id) & trace["week_start"].eq(week_str)] if not trace.empty else trace
+        if t.empty:
+            st.info("This dataset was built by an older version. Process it again under Try it > Use different data to see the detector values.")
+            return
+        d = t.iloc[0]
+        st.markdown(
+            f"1. **History (up to 12 earlier weeks):** {d['history_complaints']} complaints of this type among "
+            f"{d['history_feedback']} other feedback records at this store.\n"
+            f"2. **This week:** {d['store_feedback']} feedback records at the store, {d['observed']} about this issue.\n"
+            f"3. **Expected from the store's own history, blended with the chain average:** {d['expected_store_only']:.2f}\n"
+            f"4. **Adjustment for wider trends:** ×{max(d['chain_factor'], d['region_factor']):.2f} "
+            f"(chain ×{d['chain_factor']:.2f}, region ×{d['region_factor']:.2f}; the larger is used) → **{d['expected']:.2f} expected**"
         )
-        issue_cur = cur[cur["issue_type_id"].eq(sel_issue)]
-        st.caption(f"Showing {len(issue_cur)} original record(s) for `{sel_issue}` in week of {pd.Timestamp(week):%d %b %Y}.")
-        render_evidence_drilldown(issue_cur, tax, key_prefix="exec_ev", allow_workflow=True, allow_correction=False)
-    else:
-        st.info("No operational feedback in this selection.")
+        signals = pd.DataFrame(
+            [
+                ("EWMA", "Gradual rise over several weeks", d["ewma"], d["ewma_threshold"]),
+                ("CUSUM", "Persistent small excess adding up", d["cusum"], d["cusum_threshold"]),
+                ("Single-week spike", "Sudden jump this week", d["spike"], d["spike_threshold"]),
+            ],
+            columns=["Signal", "What it looks for", "Value", "Alarm at"],
+        )
+        signals["Alarm?"] = np.where(signals["Value"] >= signals["Alarm at"], "Yes", "No")
+        st.dataframe(signals.round(2), hide_index=True, width="stretch")
+        rank = f" It ranked {int(d['rank_in_week'])} among this week's candidates." if d["rank_in_week"] else ""
+        st.markdown(
+            f"**Ranking score {d['score']:.2f}** (the strongest signal divided by its alarm level; 1.00 is the alarm line).{rank} "
+            f"Reports came through {int(d['channels'])} channel(s).\n\n**Decision:** {d['decision_reason']}"
+        )
+        st.caption("The score ranks alerts. It is not a probability that the problem is real.")
 
-    st.caption(
-        "Rates use feedback volume (% of scoped feedback). Missing previous-week exposure yields unavailable trend rather than zero. "
-        "Individual critical complaints appear in the action centre independently of emerging statistical alerts."
-    )
 
-
-# ==============================================================================
-# Page 2: Emerging intelligence
-# ==============================================================================
 def page_emerging(
     m: pd.DataFrame,
     scoped: pd.DataFrame,
@@ -1174,72 +1349,58 @@ def page_emerging(
     week: pd.Timestamp,
     tax: pd.DataFrame,
 ) -> None:
-    st.info(
-        "Frozen H_final detector: uses a 12-week causal baseline, at most 3 flags/week, repeat suppression, "
-        "and requires >=2 same-week, same-store citable evidence records. Ranking score / confidence is not a calibrated probability."
+    st.caption(
+        "A warning needs at least two messages behind it, and there are never more than three warnings in one week, so each one is worth a look."
     )
-
-    # Alerts scoped by selected region (or all) up to selected week
     scoped_ids = set(scoped["store_id_resolved"].dropna().unique())
     causal_scoped = alerts_causal[alerts_causal["store_id"].isin(scoped_ids)] if not alerts_causal.empty else alerts_causal
+    art = active_artifacts_dir()
+    trace = load_trace(art, _artifacts_cache_token(art))
+    week_str = pd.Timestamp(week).strftime("%Y-%m-%d")
 
-    st.subheader(f"Selected week alerts ({pd.Timestamp(week):%d %b %Y})")
+    st.subheader(f"Warnings for the week of {pd.Timestamp(week):%d %b %Y}", anchor=False)
     if ff.empty:
-        st.success("No statistical alerts triggered in this reporting week under the current region filter.")
-    else:
-        for idx, r in enumerate(ff.to_dict("records")):
-            with st.expander(
-                f"{r['store_name']} · {r['issue_type_id']} ({r.get('issue_type', '')}) · "
-                f"First detected: {pd.Timestamp(r['first_detected_week']):%d %b %Y} · Signals: {r['signals']}",
-                expanded=(idx == 0),
-            ):
-                k1, k2, k3, k4 = st.columns(4)
-                k1.metric("Observed (week)", f"{r['observed']:.0f}")
-                k2.metric("Expected baseline", f"{r['expected']:.2f}")
-                k3.metric("Ranking score", f"{r['ranking_score']:.2f}")
-                k4.metric("First detected week", pd.Timestamp(r["first_detected_week"]).strftime("%d %b %Y"))
-                st.write(
-                    f"**Detection stage:** {r['detection_stage']} · **Owner:** {r.get('owner_function', 'Store Ops')} · "
-                    f"**Policy floor:** `{str(r.get('policy_severity_floor', 'low')).upper()}`"
-                    + (f" ({r['policy_reason']})" if pd.notna(r.get("policy_reason")) and str(r["policy_reason"]).strip() else "")
-                )
-                st.success(f"**Recommended department action:** {r['recommended_action']}")
+        st.info("No warnings this week. Urgent complaints are still listed under What to fix.")
+    for r in ff.to_dict("records"):
+        with st.container(border=True):
+            st.subheader(f"{r['issue_type']} · {r['store_name']}", anchor=False)
+            st.markdown(f"**{r['observed']:.0f} mentions** this week. Normally this store would get about **{r['expected']:.1f}**.")
+            st.markdown(f"**Who fixes it:** {r.get('owner_function', 'Store Ops')}  \n**What to do:** {get_action_details(r['issue_type_id'])['step']}")
+            st.caption(f"{r.get('region', '')} · First detected {pd.Timestamp(r['first_detected_week']):%d %b %Y}")
+            render_detector_math(trace, r["store_id"], r["issue_type_id"], week_str)
+
+    if not trace.empty:
+        near = held_back_alarms(scoped, week)
+        if not near.empty:
+            with st.expander(f"Problems that are still high but already had a warning ({len(near)})", expanded=ff.empty):
+                st.caption("These are also much higher than normal, but did not get a new warning this week. The reason is shown for each.")
+                names = dict(zip(tax["issue_type_id"], tax["issue_type"]))
+                st.html(kit_table(
+                    ["Store", "Problem", "Complaints", "Normally", "Why no new warning"],
+                    [[escape(str(r.store_name)), f"<b>{escape(str(names.get(r.issue_type_id, r.issue_type_id)))}</b>", f"{r.observed:.0f}",
+                      f"{r.expected:.1f}", escape(str(r.decision_reason))] for r in near.itertuples()],
+                    numeric=(2, 3)))
 
     # Causal Alert History up to selected reporting week (NEVER leaks future weeks)
-    st.subheader(f"Causal alert history (on or before {pd.Timestamp(week):%d %b %Y})")
     if causal_scoped.empty:
-        st.info("No emerging alerts have occurred on or before this reporting week in the selected scope.")
+        st.info("There have been no warnings up to this week in this region.")
         return
-
-    db_path = active_db_path()
-    wf_alerts = get_workflow_statuses(item_type="alert", db_path=db_path)
-    wf_map = dict(zip(wf_alerts["item_key"], wf_alerts["status"])) if not wf_alerts.empty else {}
 
     hist_table = causal_scoped.copy()
     hist_table["alert_key"] = [
         alert_item_key(r["as_of_week_start"], r["store_id"], r["issue_type_id"])
         for r in hist_table.to_dict("records")
     ]
-    hist_table["workflow_status"] = hist_table["alert_key"].map(lambda k: STATUS_LABELS.get(wf_map.get(k, "unassigned"), "Unassigned"))
-    show_cols = [
-        "as_of_week_start",
-        "first_detected_week",
-        "detection_stage",
-        "store_name",
-        "region",
-        "issue_type_id",
-        "issue_type",
-        "owner_function",
-        "observed",
-        "expected",
-        "ranking_score",
-        "signals",
-        "workflow_status",
-    ]
-    st.dataframe(hist_table[[c for c in show_cols if c in hist_table.columns]], hide_index=True, width="stretch")
+    with st.expander(f"See all {_plural(len(hist_table), 'warning')} so far"):
+        st.html(kit_table(
+            ["Week", "Store", "Problem", "Complaints", "Normally", "Who fixes it"],
+            [[f"{pd.Timestamp(r['as_of_week_start']):%d %b %Y}", escape(str(r["store_name"])), f"<b>{escape(str(r['issue_type']))}</b>",
+              f"{r['observed']:.0f}", f"{r['expected']:.1f}", escape(str(r["owner_function"]))]
+             for r in hist_table.sort_values("as_of_week_start", ascending=False).to_dict("records")],
+            numeric=(3, 4)))
 
     # Causal Alert Inspector: strictly cuts off feedback at selected alert's as_of_week_start
-    st.subheader("Causal alert inspector & cited evidence")
+    st.subheader("Look into a warning" if not ff.empty else "Past warnings", anchor=False)
     alert_records = hist_table.to_dict("records")
     default_idx = 0
     if not ff.empty:
@@ -1250,33 +1411,31 @@ def page_emerging(
                 break
 
     selected_idx = st.selectbox(
-        "Select historical alert to inspect causally",
+        "Pick a warning",
         list(range(len(alert_records))),
         index=default_idx,
         format_func=lambda i: (
-            f"{alert_records[i]['as_of_week_start']} · {alert_records[i]['store_name']} · "
-            f"{alert_records[i]['issue_type_id']} ({alert_records[i]['detection_stage']})"
+            f"{pd.Timestamp(alert_records[i]['as_of_week_start']):%d %b %Y}: {alert_records[i]['issue_type']} "
+            f"at {alert_records[i]['store_name']}"
         ),
-        key="em_select_alert",
+        key=f"em_select_alert_{week_str}",
     )
     sel_alert = alert_records[selected_idx]
     as_of_dt = pd.Timestamp(sel_alert["as_of_week_start"])
     causal_sunday = as_of_dt + pd.Timedelta(days=6)
 
     st.caption(
-        f"**Causal boundary:** Showing feedback for **{sel_alert['store_name']}** strictly on or before "
-        f"**{causal_sunday:%d %b %Y}** (week of {as_of_dt:%d %b %Y}). Future weeks are excluded. "
-        f"First detected week: **{pd.Timestamp(sel_alert['first_detected_week']):%d %b %Y}**."
+        f"Shows only what was known on **{causal_sunday:%d %b %Y}**, the Sunday the warning was raised. Later messages are left out."
     )
 
     series = causal_alert_history(m, sel_alert["store_id"], sel_alert["issue_type_id"], sel_alert["as_of_week_start"])
     if not series.empty:
         bar = (
             alt.Chart(series)
-            .mark_bar(color="#087e80", opacity=0.85)
+            .mark_bar(color=CHART_GREEN, opacity=0.85)
             .encode(
-                x=alt.X("week_start:T", title="Week starting (causal <= as-of week)"),
-                y=alt.Y("complaints:Q", title=f"{sel_alert['issue_type_id']} complaints"),
+                x=alt.X("week_start:T", title="Week starting"),
+                y=alt.Y("complaints:Q", title="Complaints about this issue"),
                 tooltip=[
                     alt.Tooltip("week_start:T", title="Week"),
                     alt.Tooltip("complaints:Q", title="Issue complaints"),
@@ -1285,11 +1444,20 @@ def page_emerging(
                 ],
             )
         )
-        exp_line = (
-            alt.Chart(pd.DataFrame({"expected": [float(sel_alert["expected"])]}))
-            .mark_rule(color="#b91c1c", strokeDash=[4, 4], strokeWidth=2)
-            .encode(y="expected:Q")
-        )
+        tr = trace[trace["store_id"].eq(sel_alert["store_id"]) & trace["issue_type_id"].eq(sel_alert["issue_type_id"])
+                   & trace["week_start"].le(sel_alert["as_of_week_start"])] if not trace.empty else trace
+        if tr.empty:
+            exp_line = (
+                alt.Chart(pd.DataFrame({"expected": [float(sel_alert["expected"])]}))
+                .mark_rule(color="#b91c1c", strokeDash=[4, 4], strokeWidth=2)
+                .encode(y="expected:Q")
+            )
+        else:
+            exp_line = (
+                alt.Chart(tr.assign(week_start=pd.to_datetime(tr["week_start"])).dropna(subset=["expected"]))
+                .mark_line(color="#b91c1c", strokeDash=[4, 4], strokeWidth=2, point=True)
+                .encode(x="week_start:T", y="expected:Q", tooltip=[alt.Tooltip("week_start:T", title="Week"), alt.Tooltip("expected:Q", format=".2f")])
+            )
         as_of_rule = (
             alt.Chart(pd.DataFrame({"week_start": [as_of_dt]}))
             .mark_rule(color="#d97706", strokeWidth=2)
@@ -1301,184 +1469,150 @@ def page_emerging(
             theme=None,
             alt="Weekly store complaints for the selected issue up to the alert as-of week.",
         )
+        st.caption("Bars: complaints received each week. Red dashed line: how many would be normal. Orange line: the week of the warning.")
 
     # Cited evidence records
     ev_ids = [x for x in str(sel_alert["evidence_feedback_ids"]).split(";") if x]
     ev_df = m[m["feedback_id"].isin(ev_ids) & (m["week_start"] <= as_of_dt)].copy()
-    st.markdown(f"**Cited evidence records ({len(ev_df)} of {len(ev_ids)}):**")
-    render_records_table(ev_df, key=f"em_ev_{sel_alert['store_id']}_{sel_alert['as_of_week_start']}")
-    render_evidence_drilldown(
-        ev_df,
-        tax,
-        key_prefix=f"em_drill_{sel_alert['store_id']}_{sel_alert['as_of_week_start']}",
-        allow_workflow=True,
-        allow_correction=False,
-    )
-
-    # Alert Workflow Triage Form
-    ak = sel_alert["alert_key"]
-    cur_wf = get_workflow_status(ak, db_path=db_path)
-    with st.form(f"alert_wf_{ak}"):
-        st.markdown("**Alert Workflow Status** *(persisted separately in local_state)*")
-        c1, c2, c3 = st.columns([1, 1, 1.5])
-        st_idx = WORKFLOW_STATUSES.index(cur_wf["status"]) if cur_wf and cur_wf["status"] in WORKFLOW_STATUSES else 0
-        a_status = c1.selectbox("Status", WORKFLOW_STATUSES, index=st_idx, format_func=lambda s: STATUS_LABELS[s])
-        a_owner = c2.text_input("Owner", value=cur_wf["owner"] if cur_wf else str(sel_alert.get("owner_function", "Store Ops")))
-        a_actor = c3.text_input("Updated by", value="Regional Lead")
-        a_notes = st.text_input("Investigation notes", value=cur_wf["notes"] if cur_wf else "")
-        if st.form_submit_button("Save alert status"):
-            upsert_workflow_status(
-                ak,
-                a_status,
-                item_type="alert",
-                owner=a_owner,
-                notes=a_notes,
-                updated_by=a_actor,
-                as_of_week_start=sel_alert["as_of_week_start"],
-                store_id=sel_alert["store_id"],
-                issue_type_id=sel_alert["issue_type_id"],
-                db_path=db_path,
-            )
-            st.success(f"Saved alert workflow status '{STATUS_LABELS[a_status]}'.")
-            st.rerun()
+    st.markdown(f"**The messages behind this warning** ({len(ev_df)} of {len(ev_ids)})")
+    render_messages(ev_df, tax, key=f"em_drill_{sel_alert['store_id']}_{sel_alert['as_of_week_start']}")
 
 
 # ==============================================================================
-# Page 3: Regional intelligence
+# Weekly reports
 # ==============================================================================
 def page_regional(m: pd.DataFrame, scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, week: pd.Timestamp, region: str, tax: pd.DataFrame) -> None:
     week_str = pd.Timestamp(week).strftime("%Y-%m-%d")
     active_art = active_artifacts_dir()
     ds_key = str(st.session_state.get("vos_dataset_key", "original"))
 
-    # Printable report HTML & PDF downloads
-    st.subheader("Weekly one-page regional brief (HTML & PDF)")
+    reports = active_art / "reports"
     brief_region: str | None = region
-    if region == "All regions":
-        reg_choices = sorted(m["region"].dropna().unique().tolist())
-        if reg_choices:
-            if st.session_state.get("reg_brief_picker") not in reg_choices:
-                st.session_state["reg_brief_picker"] = reg_choices[0]
-            brief_region = st.selectbox(
-                "Select a region to download or preview its printable brief (sidebar is currently 'All regions')",
-                reg_choices,
-                key="reg_brief_picker",
-            )
-        else:
-            brief_region = None
-
-    if brief_region is None:
-        st.info("No resolved regions available for printable briefs in this dataset.")
-    else:
-        html_path = active_art / "reports" / f"{week_str}_{brief_region}.html"
-        pdf_path = active_art / "reports" / f"{week_str}_{brief_region}.pdf"
-        dl_c1, dl_c2 = st.columns(2)
-        if html_path.exists():
-            dl_c1.download_button(
-                f"Download HTML brief ({brief_region})",
-                html_path.read_bytes(),
-                file_name=html_path.name,
-                mime="text/html",
-                key=f"dl_html_{ds_key}_{week_str}_{brief_region}",
-            )
-        else:
-            dl_c1.warning(f"HTML brief artifact not found: {html_path.name}")
-
-        if pdf_path.exists():
-            dl_c2.download_button(
-                f"Download PDF brief ({brief_region})",
-                pdf_path.read_bytes(),
-                file_name=pdf_path.name,
-                mime="application/pdf",
-                key=f"dl_pdf_{ds_key}_{week_str}_{brief_region}",
-            )
-        else:
-            dl_c2.caption("PDF brief artifact not generated yet; open the downloaded HTML brief and use Print → Save as PDF.")
-
-        if html_path.exists():
-            with st.expander(f"Preview printable HTML brief · {brief_region} ({week_str})"):
-                st.iframe(html_path.read_text(encoding="utf-8"), height=460)
-
-    render_metrics(cur, ff)
-
-    # Connected Regional Charts
-    c_left, c_right = st.columns(2)
-    with c_left:
-        st.subheader("Regional weekly feedback vs actionable trend")
-        reg_weekly = (
-            scoped.groupby("week_start", as_index=False)
-            .agg(Feedback=("feedback_id", "size"), Actionable=("actionable", "sum"))
+    if region == CHAIN_WIDE_OPTION:
+        brief_region = CHAIN_WIDE
+    elif region == "All regions":
+        choices = sorted(brief_scope(m).unique(), key=lambda x: (x == CHAIN_WIDE, x))
+        if st.session_state.get("reg_brief_picker") not in choices:
+            st.session_state["reg_brief_picker"] = choices[0]
+        brief_region = st.columns([1, 1])[0].selectbox(
+            "Which report?", choices, key="reg_brief_picker",
+            format_func=lambda x: f"{CHAIN_WIDE}: Digital & Online Orders (no store)" if x == CHAIN_WIDE else x,
         )
-        if not reg_weekly.empty:
-            melted = reg_weekly.melt(id_vars="week_start", var_name="Metric", value_name="Count")
-            line = (
-                alt.Chart(melted)
-                .mark_line(point=True)
-                .encode(
-                    x=alt.X("week_start:T", title="Week starting"),
-                    y=alt.Y("Count:Q", title="Records"),
-                    color=alt.Color(
-                        "Metric:N",
-                        scale=alt.Scale(domain=["Feedback", "Actionable"], range=["#123b4a", "#087e80"]),
-                    ),
-                    tooltip=[alt.Tooltip("week_start:T", title="Week"), "Metric:N", "Count:Q"],
-                )
-            )
-            rule = (
-                alt.Chart(pd.DataFrame({"week_start": [pd.Timestamp(week)]}))
-                .mark_rule(color="#d97706", strokeDash=[4, 4], strokeWidth=2)
-                .encode(x="week_start:T")
-            )
-            st.altair_chart(
-                _style_chart(line + rule, height=270),
-                width="stretch",
-                theme=None,
-                alt="Line chart of regional weekly total feedback versus actionable feedback.",
-            )
 
-    with c_right:
-        st.subheader("Department actionable workload by severity")
-        act_cur = cur[cur["actionable"].eq(1) | cur["severity"].isin(["high", "critical"])]
-        dep_sev = act_cur.groupby(["owner_function", "severity"], as_index=False).size()
-        if not dep_sev.empty:
-            dep_sev["severity_text"] = dep_sev["severity"].map(SEVERITY_LABELS)
-            bar = (
-                alt.Chart(dep_sev)
-                .mark_bar()
-                .encode(
-                    y=alt.Y("owner_function:N", sort="-x", title=""),
-                    x=alt.X("size:Q", title="Escalated / actionable records", stack="zero"),
-                    color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
-                    tooltip=["owner_function:N", alt.Tooltip("severity_text:N", title="Severity"), alt.Tooltip("size:Q", title="Count")],
+    scoped = m[brief_scope(m).eq(brief_region)]
+    cur = scoped[scoped.week_start.eq(week)]
+    ff = ff[ff.store_id.isin(scoped.store_id_resolved.dropna())]
+    st.caption(f"{brief_region}: {_plural(len(cur), 'message')}, {int(is_escalated(cur).sum()):,} need a manager.")
+    weekly_priorities(scoped, cur, ff, week, tax, prefix="brief", chain=brief_region == CHAIN_WIDE)
+    st.subheader("Download this week's report", anchor=False)
+    if brief_region is not None:
+        html_path = reports / f"{week_str}_{brief_region}.html"
+        pdf_path = reports / f"{week_str}_{brief_region}.pdf"
+        appendix = reports / "appendix" / f"{week_str}_{brief_region}_appendix"
+        cols = st.columns(4)
+        for col, path, label, mime in (
+            (cols[0], pdf_path, "Brief (PDF)", "application/pdf"), (cols[1], html_path, "Brief (HTML)", "text/html"),
+            (cols[2], appendix.with_suffix(".pdf"), "Appendix (PDF)", "application/pdf"), (cols[3], appendix.with_suffix(".html"), "Appendix (HTML)", "text/html"),
+        ):
+            if path.exists():
+                col.download_button(
+                    label, path.read_bytes(), file_name=path.name, mime=mime, key=f"dl_{ds_key}_{path.name}",
+                    help="Every escalation and every watch-list record of this brief." if "Appendix" in label else None,
                 )
+            else:
+                col.caption(f"{label} was not generated for this dataset.")
+
+        if html_path.exists():
+            with st.expander(f"Preview: {brief_region}", expanded=False):
+                st.iframe(html_path.read_text(encoding="utf-8"), height=620)
+
+    files = sorted(reports.glob(f"{week_str}_*.pdf")) + sorted((reports / "appendix").glob(f"{week_str}_*.pdf"))
+    if files:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for f in files:
+                z.write(f, str(f.relative_to(reports)))
+        st.download_button(
+            "Download every region's report (ZIP)", buf.getvalue(), icon=":material/folder_zip:",
+            file_name=f"weekly_briefs_{week_str}.zip", mime="application/zip", key=f"dl_all_{ds_key}_{week_str}",
+        )
+    with st.expander(f"More numbers for {brief_region}"):
+        render_metrics(cur, ff, scoped[scoped["week_start"].eq(pd.Timestamp(week) - pd.Timedelta(days=7))])
+
+        # Connected Regional Charts
+        c_left, c_right = st.columns(2)
+        with c_left:
+            st.subheader("Weekly feedback")
+            reg_weekly = (
+                scoped[scoped.week_start.le(week)].groupby("week_start", as_index=False)
+                .agg(Feedback=("feedback_id", "size"), Actionable=("actionable", "sum"))
             )
-            st.altair_chart(
-                _style_chart(bar, height=270, label_limit=180),
-                width="stretch",
-                theme=None,
-                alt="Stacked horizontal bar chart of department workload by severity.",
-            )
+            if not reg_weekly.empty:
+                melted = reg_weekly.melt(id_vars="week_start", var_name="Metric", value_name="Count")
+                line = (
+                    alt.Chart(melted)
+                    .mark_line(point=True)
+                    .encode(
+                        x=alt.X("week_start:T", title="Week starting"),
+                        y=alt.Y("Count:Q", title="Records"),
+                        color=alt.Color(
+                            "Metric:N",
+                            scale=alt.Scale(domain=["Feedback", "Actionable"], range=["#27272a", CHART_GREEN]),
+                        ),
+                        tooltip=[alt.Tooltip("week_start:T", title="Week"), "Metric:N", "Count:Q"],
+                    )
+                )
+                rule = (
+                    alt.Chart(pd.DataFrame({"week_start": [pd.Timestamp(week)]}))
+                    .mark_rule(color="#d97706", strokeDash=[4, 4], strokeWidth=2)
+                    .encode(x="week_start:T")
+                )
+                st.altair_chart(
+                    _style_chart(line + rule, height=270),
+                    width="stretch",
+                    theme=None,
+                    alt="Line chart of regional weekly total feedback versus actionable feedback.",
+                )
+
+        with c_right:
+            st.subheader("Work by department")
+            act_cur = cur[cur["actionable"].eq(1) | cur["severity"].isin(["high", "critical"])]
+            dep_sev = act_cur.groupby(["owner_function", "severity"], as_index=False).size()
+            if not dep_sev.empty:
+                dep_sev["severity_text"] = dep_sev["severity"].map(SEVERITY_LABELS)
+                bar = (
+                    alt.Chart(dep_sev)
+                    .mark_bar()
+                    .encode(
+                        y=alt.Y("owner_function:N", sort="-x", title=""),
+                        x=alt.X("size:Q", title="Escalated / actionable records", stack="zero"),
+                        color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
+                        tooltip=["owner_function:N", alt.Tooltip("severity_text:N", title="Severity"), alt.Tooltip("size:Q", title="Count")],
+                    )
+                )
+                st.altair_chart(
+                    _style_chart(bar, height=270, label_limit=180),
+                    width="stretch",
+                    theme=None,
+                    alt="Stacked horizontal bar chart of department workload by severity.",
+                )
+            else:
+                st.info("No actionable workload in this selection.")
+
+        st.subheader("Every problem this week", anchor=False)
+        top_tbl = summary(scoped, week, flags=ff)
+        if not top_tbl.empty:
+            top_issue_table(top_tbl)
         else:
-            st.info("No actionable workload in this selection.")
+            st.info("No operational issues in this selection.")
 
-    st.subheader("Top operational concerns")
-    top_tbl = summary(scoped, week, flags=ff)
-    if not top_tbl.empty:
-        disp = top_tbl.drop(columns=["quotes"]).copy()
-        disp["severity"] = disp["severity"].map(SEVERITY_LABELS).fillna(disp["severity"])
-        st.dataframe(disp, hide_index=True, width="stretch")
-    else:
-        st.info("No operational issues in this selection.")
-
-    st.subheader("Immediate critical escalations")
-    crit = cur[cur["severity"].eq("critical")]
-    render_records_table(crit, key=f"reg_crit_{region}_{week_str}")
-    if not crit.empty:
-        render_evidence_drilldown(crit, tax, key_prefix="reg_crit", allow_workflow=True, allow_correction=False)
+    with st.expander(f"Urgent messages in {brief_region}"):
+        render_messages(cur[cur["severity"].eq("critical")], tax, key=f"reg_crit_{brief_region}_{week_str}",
+                        empty="No urgent messages this week.")
 
 
 # ==============================================================================
-# Page 4: Store intelligence
+# Explore: one store
 # ==============================================================================
 def page_store(
     m: pd.DataFrame,
@@ -1487,434 +1621,212 @@ def page_store(
     week: pd.Timestamp,
     tax: pd.DataFrame,
 ) -> None:
-    stores = (
-        scoped[["store_id_resolved", "store_name"]]
-        .dropna()
-        .drop_duplicates()
-        .sort_values("store_name")
-    )
+    stores = scoped[["store_id_resolved", "store_name"]].dropna().drop_duplicates().sort_values("store_name")
     if stores.empty:
-        st.info("No resolved stores available in this scope.")
+        st.info("No store is named in this region. Choose another region at the top of the page.")
         return
-
     alert_stores = set(alerts_causal["store_id"].unique()) if not alerts_causal.empty else set()
     name_map = dict(zip(stores["store_id_resolved"], stores["store_name"]))
-    sid = st.selectbox(
-        "Store",
-        stores["store_id_resolved"].tolist(),
-        format_func=lambda x: f"{name_map[x]} {'[ALERT HISTORY]' if x in alert_stores else ''}",
-        key="store_select",
-    )
+    pick_col, _ = st.columns([1, 1])
+    sid = pick_col.selectbox("Which store?", stores["store_id_resolved"].tolist(), key="store_select",
+                             format_func=lambda x: name_map[x] + ("  (has had a warning)" if x in alert_stores else ""))
 
-    sm = scoped[scoped["store_id_resolved"].eq(sid)]
+    sm = scoped[scoped.store_id_resolved.eq(sid) & scoped.week_start.le(week)]
     if sm.empty:
-        st.info("Selected store has no records in this scope.")
+        st.info("This store has no messages up to this week.")
         return
     s = sm.iloc[0]
     sm_week = sm[sm["week_start"].eq(week)]
-    store_alerts = alerts_causal[alerts_causal["store_id"].eq(sid)] if not alerts_causal.empty else pd.DataFrame()
+    store_alerts = alerts_causal[alerts_causal["store_id"].eq(sid)] if not alerts_causal.empty else alerts_causal.copy()
 
-    sqft_txt = f"{s['size_sqft']:,.0f} sq ft" if pd.notna(s.get("size_sqft")) else "N/A sq ft"
-    footfall_txt = f"{s['avg_weekly_footfall']:,.0f}" if pd.notna(s.get("avg_weekly_footfall")) else "N/A"
-    st.markdown(
-        f"### {s['store_name']} (`{sid}`)\n"
-        f"{s['city']} · {s['region']} · {s['format']} · {sqft_txt} · "
-        f"Estimated weekly footfall: {footfall_txt}"
-    )
+    facts = [str(x) for x in (s.get("city"), s.get("region"), s.get("format")) if pd.notna(x)]
+    if pd.notna(s.get("size_sqft")):
+        facts.append(f"{s['size_sqft']:,.0f} sq ft")
+    if pd.notna(s.get("avg_weekly_footfall")):
+        facts.append(f"about {s['avg_weekly_footfall']:,.0f} visitors a week")
+    st.html(f'<div class="k-wrap"><h2 class="k-title k-lg">{escape(str(s["store_name"]))}</h2>'
+            f'<p class="k-muted">{escape(", ".join(facts))}</p></div>')
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Feedback (selected week)", f"{len(sm_week):,}")
-    k2.metric("High / Critical (week)", f"{int(sm_week['severity'].isin(['high', 'critical']).sum())}")
+    k1.metric("Messages this week", f"{len(sm_week):,}")
+    k2.metric("Urgent or serious", f"{int(sm_week['severity'].isin(['high', 'critical']).sum())}")
     op_rate = (100.0 * sm_week["is_operational"].mean()) if len(sm_week) else 0.0
-    k3.metric("Operational rate (week)", f"{op_rate:.1f}%")
-    if not store_alerts.empty:
-        first_w = pd.Timestamp(store_alerts["first_detected_week"].min()).strftime("%d %b %Y")
-        k4.metric(
-            "First detected alert",
-            first_w,
-            delta=f"{len(store_alerts)} causal alert(s)",
-            delta_color="off",
-            delta_arrow="off",
-        )
-        with st.expander(f"Causal emerging alerts for {s['store_name']} (on or before {pd.Timestamp(week):%d %b %Y})"):
-            st.dataframe(
-                store_alerts[
-                    [c for c in ["as_of_week_start", "first_detected_week", "detection_stage", "issue_type_id", "issue_type", "observed", "expected", "signals"] if c in store_alerts.columns]
-                ],
-                hide_index=True,
-                width="stretch",
-            )
-    else:
-        k4.metric("Causal emerging alerts", "0")
+    k3.metric("Share that are complaints", f"{op_rate:.0f}%")
+    k4.metric("Warnings so far", f"{len(store_alerts)}",
+              help=(f"First warning in the week of {pd.Timestamp(store_alerts['first_detected_week'].min()):%d %b %Y}."
+                    if not store_alerts.empty else "This store has had no warning up to this week."))
 
-    # Connected charts: Store rate vs Regional average + Store issues by severity
-    c_left, c_right = st.columns(2)
-    with c_left:
-        st.subheader("Store operational rate (%) vs region average")
-        st_wk = (
-            sm.groupby("week_start", as_index=False)
-            .agg(rate_pct=("is_operational", lambda x: 100.0 * x.mean()))
-            .assign(Series=s["store_name"])
-        )
-        reg_df = m[m["region"].eq(s["region"])] if pd.notna(s["region"]) else m
-        reg_wk = (
-            reg_df.groupby("week_start", as_index=False)
-            .agg(rate_pct=("is_operational", lambda x: 100.0 * x.mean()))
-            .assign(Series=f"{s['region']} average")
-        )
-        combined = pd.concat([st_wk, reg_wk], ignore_index=True)
+    with st.container(border=True):
+        st.subheader("Problems this week", anchor=False)
+        store_flags = alerts_causal[alerts_causal["store_id"].isin(sm["store_id_resolved"])] if not alerts_causal.empty else alerts_causal
+        top_tbl = summary(sm, week, flags=store_flags)
+        if not top_tbl.empty:
+            top_issue_table(top_tbl)
+        else:
+            st.info("No complaints for this store this week.")
+
+    with st.container(border=True):
+        st.subheader("Messages this week", anchor=False)
+        render_messages(sm_week, tax, key="store_ev", empty="No messages for this store this week.")
+
+    with st.expander("Watch this store week by week"):
+        render_replay(m[m.region.eq(s["region"])], alerts_causal, week, str(s["store_name"]), focus_store=sid)
+        reg_df = m[m.week_start.le(week)]
+        if pd.notna(s["region"]):
+            reg_df = reg_df[reg_df.region.eq(s["region"])]
+        combined = pd.concat([
+            sm.groupby("week_start", as_index=False).agg(rate_pct=("is_operational", lambda x: 100.0 * x.mean())).assign(Series=s["store_name"]),
+            reg_df.groupby("week_start", as_index=False).agg(rate_pct=("is_operational", lambda x: 100.0 * x.mean())).assign(Series=f"{s['region']} average"),
+        ], ignore_index=True)
         if not combined.empty:
-            line = (
-                alt.Chart(combined)
-                .mark_line(point=True)
-                .encode(
-                    x=alt.X("week_start:T", title="Week starting"),
-                    y=alt.Y("rate_pct:Q", title="Operational complaint rate (%)"),
-                    color=alt.Color(
-                        "Series:N",
-                        scale=alt.Scale(domain=[s["store_name"], f"{s['region']} average"], range=["#087e80", "#94a3b8"]),
-                    ),
-                    tooltip=[alt.Tooltip("week_start:T", title="Week"), "Series:N", alt.Tooltip("rate_pct:Q", format=".1f")],
-                )
+            st.markdown("**How often messages are complaints, compared with the region**")
+            line = alt.Chart(combined).mark_line(point=True).encode(
+                x=alt.X("week_start:T", title="Week"),
+                y=alt.Y("rate_pct:Q", title="Complaints (% of messages)"),
+                color=alt.Color("Series:N", title=None, scale=alt.Scale(domain=[s["store_name"], f"{s['region']} average"], range=[CHART_GREEN, "#a1a1aa"])),
+                tooltip=[alt.Tooltip("week_start:T", title="Week"), "Series:N", alt.Tooltip("rate_pct:Q", format=".1f")],
             )
-            rule = (
-                alt.Chart(pd.DataFrame({"week_start": [pd.Timestamp(week)]}))
-                .mark_rule(color="#d97706", strokeDash=[4, 4], strokeWidth=2)
-                .encode(x="week_start:T")
-            )
-            st.altair_chart(
-                _style_chart(line + rule, height=280),
-                width="stretch",
-                theme=None,
-                alt="Line chart comparing store operational complaint rate against regional average.",
-            )
-
-    with c_right:
-        st.subheader("Store issue breakdown by severity (26w)")
-        op_sm = sm[sm["is_operational"]]
-        iss_sev = op_sm.groupby(["issue_type", "severity"], as_index=False).size()
-        if not iss_sev.empty:
-            top_issues = (
-                op_sm.groupby("issue_type").size().sort_values(ascending=False).head(8).index.tolist()
-            )
-            iss_sev = iss_sev[iss_sev["issue_type"].isin(top_issues)].copy()
-            iss_sev["severity_text"] = iss_sev["severity"].map(SEVERITY_LABELS)
-            bar = (
-                alt.Chart(iss_sev)
-                .mark_bar()
-                .encode(
-                    y=alt.Y("issue_type:N", sort=top_issues, title=""),
-                    x=alt.X("size:Q", title="Complaints", stack="zero"),
-                    color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
-                    tooltip=["issue_type:N", alt.Tooltip("severity_text:N", title="Severity"), "size:Q"],
-                )
-            )
-            st.altair_chart(
-                _style_chart(bar, height=280, label_limit=220),
-                width="stretch",
-                theme=None,
-                alt="Stacked horizontal bar chart of store issues by severity.",
-            )
-        else:
-            st.info("No operational issues recorded for this store.")
-
-    st.subheader("Store weekly top issues")
-    store_flags = (
-        alerts_causal[alerts_causal["store_id"].isin(sm["store_id_resolved"])]
-        if not alerts_causal.empty
-        else alerts_causal
-    )
-    top_tbl = summary(sm, week, flags=store_flags)
-    if not top_tbl.empty:
-        disp = top_tbl.drop(columns=["quotes"]).copy()
-        disp["severity"] = disp["severity"].map(SEVERITY_LABELS).fillna(disp["severity"])
-        st.dataframe(disp, hide_index=True, width="stretch")
-    else:
-        st.info("No operational feedback for this store in the selected week.")
-
-    st.subheader("Selected week store feedback")
-    render_records_table(sm_week, key=f"store_{sid}_{pd.Timestamp(week):%Y%m%d}")
-    render_evidence_drilldown(sm_week, tax, key_prefix="store_ev", allow_workflow=True, allow_correction=False)
+            st.altair_chart(_style_chart(line, height=260), width="stretch", theme=None,
+                            alt="Line chart comparing this store's share of complaints with the regional average.")
 
 
 # ==============================================================================
-# Page 5: Department action centre
+# Action centre
 # ==============================================================================
+def problem_rows_html(groups: pd.DataFrame, start: int = 0) -> str:
+    rows = []
+    for i, r in enumerate(groups.itertuples(), start + 1):
+        rows.append(f"""<div class="k-item"><span class="k-rank">{i}</span>
+            <div class="k-item-main"><b>{escape(str(r.issue_type))}</b>
+                <p class="k-muted">{escape(str(r.store_name or 'Store not named'))}. {escape(str(r.owner_function))}: {escape(get_action_details(r.issue_type_id)['step'])}</p></div>
+            <div class="k-item-side">{urgency_badge(r.severity)}<span class="k-count">{_plural(int(r.reports), 'message')}</span></div></div>""")
+    return '<div class="k-wrap"><div class="k-list">' + "".join(rows) + "</div></div>"
+
+
+def page_problems(cur: pd.DataFrame, ff: pd.DataFrame, tax: pd.DataFrame) -> None:
+    """Several messages about the same problem at one store are one row, most serious first."""
+    groups = problem_groups(cur, ff)
+    if not ff.empty:
+        with st.container(border=True):
+            st.subheader("Warnings that need someone in charge", anchor=False)
+            st.caption("A store is suddenly getting many more complaints about one thing than usual.")
+            st.html(kit_table(
+                ["Store", "Problem", "Complaints", "Normally", "Who fixes it"],
+                [[escape(str(r.store_name)), f"<b>{escape(str(r.issue_type))}</b>", f"{r.observed:.0f}", f"{r.expected:.1f}",
+                  escape(str(r.owner_function))] for r in ff.itertuples()],
+                numeric=(2, 3)))
+    if groups.empty:
+        st.info("Nothing needs fixing in this selection. Try another week or region at the top of the page.")
+        return
+
+    team_col, _ = st.columns([1, 2])
+    dept = team_col.selectbox("Which team?", ["All departments"] + sorted(groups["owner_function"].unique()), key="act_group_dept",
+                              format_func=lambda d: "Every team" if d == "All departments" else d)
+    if dept != "All departments":
+        groups = groups[groups["owner_function"].eq(dept)].reset_index(drop=True)
+
+    k1, k2, k3 = st.columns(3)
+    k1.metric("Problems to fix", f"{len(groups):,}", help="Messages about the same problem at one store within a week count once.")
+    k2.metric("Fix today", f"{int(groups['severity'].eq('critical').sum()):,}", help="Someone could get hurt or sick.")
+    k3.metric("Need a manager", f"{int(groups['escalated'].sum()):,}", help="The problem is clear and serious, so a manager should step in.")
+
+    with st.container(border=True):
+        st.subheader("Most urgent first", anchor=False)
+        head, pager, download = st.columns([3, 1, 1], vertical_alignment="bottom")
+        head.markdown(f"**{_plural(len(groups), 'problem')}**, each one a problem at one store.")
+        per_page = 10
+        pages = (len(groups) + per_page - 1) // per_page
+        if st.session_state.get("act_group_page", 1) > pages:
+            st.session_state.pop("act_group_page", None)
+        page = pager.number_input(f"Page (of {pages:,})", 1, max(pages, 1), key="act_group_page") if pages > 1 else 1
+        download.download_button("Download", groups.to_csv(index=False), file_name="problems.csv", mime="text/csv",
+                                 key="dl_groups", icon=":material/download:", width="stretch")
+        start = (page - 1) * per_page
+        st.html(problem_rows_html(groups.iloc[start:start + per_page], start))
+        if pages > 1:
+            st.caption(f"Showing {start + 1:,} to {min(start + per_page, len(groups)):,} of {len(groups):,}. Change the page number above to see more.")
+
+    with st.container(border=True):
+        st.subheader("Read about one problem", anchor=False)
+        pick = st.selectbox(
+            "Pick a problem", range(len(groups)), key="act_group", label_visibility="collapsed",
+            format_func=lambda i: f"{urgency_words(groups.at[i, 'severity'])}: {groups.at[i, 'issue_type']} at {groups.at[i, 'store_name'] or 'an unnamed store'}",
+        )
+        g = groups.loc[pick]
+        sources = ", ".join(CHANNEL_LABELS.get(c, c) for c in g["channel_list"].split(";"))
+        st.html(f"""<div class="k-wrap"><div class="k-badges">{urgency_badge(g['severity'])}{kit_badge(_plural(int(g['reports']), 'message'), 'outline')}</div>
+            <h3 class="k-title">{escape(str(g['issue_type']))}</h3>
+            <p class="k-muted">{escape(str(g['store_name'] or 'Store not named'))}. First message {g['first_seen']:%d %b at %H:%M}, from {escape(sources)}.</p>
+            <div class="k-fields">{kit_field('Who fixes it', escape(str(g['owner_function'])))}{kit_field('What to do', escape(get_action_details(g['issue_type_id'])['step']))}</div></div>""")
+        ids = g["feedback_ids"].split(";")
+        render_messages(cur[cur["feedback_id"].isin(ids)], tax, key="act_grp_ev")
+
+
 def page_action_centre(scoped: pd.DataFrame, cur: pd.DataFrame, week: pd.Timestamp, tax: pd.DataFrame) -> None:
-    st.warning(
-        "High and critical complaints require owner review immediately. Recommendations come from taxonomy-mapped action "
-        "templates; triage status is tracked locally without modifying official predictions."
-    )
-
-    action_full = scoped[scoped["actionable"].eq(1) | scoped["severity"].isin(["high", "critical"])]
-    action_cur = cur[cur["actionable"].eq(1) | cur["severity"].isin(["high", "critical"])]
-
-    df = _render_filter_panel(
-        action_cur,
-        key_prefix="act",
-        week=week,
-        default_review="All",
-        show_department=True,
-        allow_multi_week_scope=True,
-        full_df=action_full,
-    )
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Action queue", f"{len(df):,}")
-    k2.metric("Critical", f"{int(df['severity'].eq('critical').sum()) if not df.empty else 0:,}")
-    k3.metric("High", f"{int(df['severity'].eq('high').sum()) if not df.empty else 0:,}")
-    resolved_cnt = int(df["workflow_status"].isin(["resolved", "dismissed"]).sum()) if not df.empty else 0
-    k4.metric("Triaged (Resolved/Dismissed)", f"{resolved_cnt:,}")
-
-    c_left, c_right = st.columns(2)
-    with c_left:
-        st.subheader("Department backlog by severity")
-        if not df.empty:
-            dep_sev = df.groupby(["owner_function", "severity"], as_index=False).size()
-            dep_sev["severity_text"] = dep_sev["severity"].map(SEVERITY_LABELS)
-            chart = (
-                alt.Chart(dep_sev)
-                .mark_bar()
-                .encode(
-                    y=alt.Y("owner_function:N", sort="-x", title=""),
-                    x=alt.X("size:Q", title="Complaints", stack="zero"),
-                    color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
-                    tooltip=["owner_function:N", alt.Tooltip("severity_text:N", title="Severity"), "size:Q"],
-                )
-                .properties(height=240)
-            )
-            st.altair_chart(
-                _style_chart(chart, height=250, label_limit=180),
-                width="stretch",
-                theme=None,
-                alt="Stacked horizontal bar chart of department backlog by severity.",
-            )
-        else:
-            st.info("No matching department items.")
-
-    with c_right:
-        st.subheader("Workflow triage status")
-        if not df.empty:
-            wf_cnt = df.groupby("workflow_status", as_index=False).size()
-            wf_cnt["status_label"] = wf_cnt["workflow_status"].map(lambda s: STATUS_LABELS.get(s, s))
-            bar = (
-                alt.Chart(wf_cnt)
-                .mark_bar(color="#087e80")
-                .encode(
-                    y=alt.Y("status_label:N", sort="-x", title=""),
-                    x=alt.X("size:Q", title="Records"),
-                    tooltip=["status_label:N", "size:Q"],
-                )
-            )
-            st.altair_chart(
-                _style_chart(bar, height=250, legend_bottom=False, label_limit=180),
-                width="stretch",
-                theme=None,
-                alt="Horizontal bar chart of workflow triage statuses.",
-            )
-        else:
-            st.info("No matching workflow items.")
-
-    render_records_table(df, key="action_centre")
-    render_evidence_drilldown(df, tax, key_prefix="act_ev", allow_workflow=True, allow_correction=False)
+    action_full = scoped[scoped["actionable"].eq(1) | is_serious(scoped)]
+    action_cur = cur[cur["actionable"].eq(1) | is_serious(cur)]
+    df = _render_filter_panel(action_cur, key_prefix="act", week=week, default_review="All", show_department=True,
+                              allow_multi_week_scope=True, full_df=action_full)
+    k1, k2, k3 = st.columns(3)
+    k1.metric("Complaints", f"{len(df):,}", help="Messages with a clear action to take, plus every serious message.")
+    k2.metric("Need a manager", f"{int(is_escalated(df).sum()):,}", help="Clear and serious (fix today or within a day).")
+    k3.metric("Serious but unclear", f"{int(is_watch(df).sum()):,}", help="Serious, but it is not clear what to do. Someone should read them.")
+    with st.container(border=True):
+        render_messages(df, tax, key="act_ev", empty="No complaints match. Try clearing the filters.")
 
 
 # ==============================================================================
-# Page 6: Needs Review
+# Action centre: needs review
 # ==============================================================================
 def page_needs_review(scoped: pd.DataFrame, cur: pd.DataFrame, week: pd.Timestamp, tax: pd.DataFrame) -> None:
-    st.info(
-        "Review triggers: low SVM issue margin (<0.539), uncertain/unresolved store assignment, or serious multilingual "
-        "complaint (non-English high/critical). Language tags are heuristic estimates. Optional human corrections are "
-        "stored separately in FULL_CODE/local_state and NEVER modify official predictions or classifier training."
-    )
-
-    df = _render_filter_panel(
-        cur,
-        key_prefix="rev",
-        week=week,
-        default_review="Any review trigger",
-        show_department=False,
-        allow_multi_week_scope=True,
-        full_df=scoped,
-    )
-
-    # Serious multilingual visibility banner & KPIs
-    low_m = int(df["needs_review"].eq(1).sum()) if not df.empty else 0
-    unc_s = int(df["is_uncertain_store"].sum()) if not df.empty else 0
+    st.caption("The system was not sure about these. Read each one and correct it if the system got it wrong.")
+    df = _render_filter_panel(cur, key_prefix="rev", week=week, default_review="Any review trigger", show_department=False,
+                              allow_multi_week_scope=True, full_df=scoped)
     multi_hc = int(df["is_serious_multilingual"].sum()) if not df.empty else 0
-    corr_cnt = int(df["has_human_correction"].sum()) if not df.empty and "has_human_correction" in df else 0
-
-    k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Records in review slice", f"{len(df):,}")
-    k2.metric("Low margin (<0.539)", f"{low_m:,}")
-    k3.metric("Uncertain store", f"{unc_s:,}")
-    k4.metric("Serious multilingual (non-en H/C)", f"{multi_hc:,}")
-    k5.metric("Human annotations logged", f"{corr_cnt:,}")
-
+    k1, k2, k3 = st.columns(3)
+    k1.metric("To check", f"{len(df):,}")
+    k2.metric("Not sure of the problem", f"{int(df['needs_review'].eq(1).sum()) if not df.empty else 0:,}")
+    k3.metric("Not sure which store", f"{int(df['is_uncertain_store'].sum()) if not df.empty else 0:,}")
     if multi_hc > 0:
-        multi_langs = df[df["is_serious_multilingual"]]["lang"].value_counts().to_dict()
-        breakdown = ", ".join(f"{k}: {v}" for k, v in multi_langs.items())
-        st.warning(
-            f"**Serious multilingual visibility:** {multi_hc} high/critical non-English complaint(s) in current view "
-            f"({breakdown}). Note known model limitation on Tamil/Marathi critical child-injury complaints — verify original text."
-        )
-
-    c_left, c_right = st.columns(2)
-    with c_left:
-        st.subheader("Uncertainty reasons breakdown")
-        if not df.empty:
-            reason_rows = pd.DataFrame(
-                [
-                    {"Reason": "Low issue margin", "Count": low_m},
-                    {"Reason": "Unresolved store", "Count": int(df["store_method"].eq("unresolved").sum())},
-                    {"Reason": "Fuzzy / ambiguous store", "Count": int(df["store_method"].isin(["text_fuzzy", "ambiguous"]).sum())},
-                    {"Reason": "Serious multilingual (non-en H/C)", "Count": multi_hc},
-                ]
-            )
-            r_chart = (
-                alt.Chart(reason_rows)
-                .mark_bar(color="#087e80")
-                .encode(
-                    y=alt.Y("Reason:N", sort="-x", title=""),
-                    x=alt.X("Count:Q", title="Records"),
-                    tooltip=["Reason:N", "Count:Q"],
-                )
-                .properties(height=230)
-            )
-            st.altair_chart(
-                _style_chart(r_chart, height=240, legend_bottom=False, label_limit=230),
-                width="stretch",
-                theme=None,
-                alt="Horizontal bar chart breaking down review uncertainty reasons.",
-            )
-
-    with c_right:
-        st.subheader("Language × Severity distribution")
-        if not df.empty:
-            ls = df.groupby(["lang", "severity"], as_index=False).size()
-            ls["severity_text"] = ls["severity"].map(SEVERITY_LABELS)
-            l_chart = (
-                alt.Chart(ls)
-                .mark_bar()
-                .encode(
-                    x=alt.X("lang:N", title="Estimated language", axis=alt.Axis(labelAngle=0)),
-                    y=alt.Y("size:Q", title="Records", stack="zero"),
-                    color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
-                    tooltip=["lang:N", alt.Tooltip("severity_text:N", title="Severity"), "size:Q"],
-                )
-            )
-            st.altair_chart(
-                _style_chart(l_chart, height=250),
-                width="stretch",
-                theme=None,
-                alt="Stacked bar chart of review-flagged records by estimated language and severity.",
-            )
-
-    render_records_table(df, key="needs_review")
-    render_evidence_drilldown(df, tax, key_prefix="rev_ev", allow_workflow=True, allow_correction=True)
+        langs = ", ".join(f"{LANG_NAMES.get(k, k)} {v}" for k, v in df[df["is_serious_multilingual"]]["lang"].value_counts().items())
+        st.warning(f"**{_plural(multi_hc, 'serious message is', 'serious messages are')} not in English** ({langs}). "
+                   "The system is weaker in Tamil and Marathi, so please read the original words.", icon=":material/translate:")
+    with st.container(border=True):
+        render_messages(df, tax, key="rev_ev", allow_correction=True, empty="Nothing to check. Try clearing the filters.")
 
 
 # ==============================================================================
-# Page 7: Feedback explorer
+# Explore: search feedback
 # ==============================================================================
 def page_explorer(scoped: pd.DataFrame, cur: pd.DataFrame, week: pd.Timestamp, tax: pd.DataFrame) -> None:
-    df = _render_filter_panel(
-        cur,
-        key_prefix="exp",
-        week=week,
-        default_review="All",
-        show_department=True,
-        allow_multi_week_scope=True,
-        full_df=scoped,
-    )
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Matching records", f"{len(df):,}")
-    k2.metric("Actionable", f"{int(df['actionable'].sum()) if not df.empty else 0:,}")
-    k3.metric("High / Critical", f"{int(df['severity'].isin(['high', 'critical']).sum()) if not df.empty else 0:,}")
-    k4.metric("Non-English", f"{int(df['lang'].ne('en').sum()) if not df.empty else 0:,}")
-
-    if not df.empty:
-        c_left, c_right = st.columns(2)
-        with c_left:
-            st.subheader("Channel × Severity mix")
-            cs = df.groupby(["channel", "severity"], as_index=False).size()
-            cs["severity_text"] = cs["severity"].map(SEVERITY_LABELS)
-            cs["channel_label"] = cs["channel"].map(lambda c: CHANNEL_LABELS.get(c, c))
-            chart = (
-                alt.Chart(cs)
-                .mark_bar()
-                .encode(
-                    y=alt.Y("channel_label:N", sort="-x", title=""),
-                    x=alt.X("size:Q", title="Records", stack="zero"),
-                    color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
-                    tooltip=[alt.Tooltip("channel_label:N", title="Channel"), alt.Tooltip("severity_text:N", title="Severity"), "size:Q"],
-                )
-            )
-            st.altair_chart(
-                _style_chart(chart, height=240, label_limit=180),
-                width="stretch",
-                theme=None,
-                alt="Stacked horizontal bar chart of feedback channel by severity.",
-            )
-
-        with c_right:
-            st.subheader("Language breakdown")
-            lg = df.groupby(["lang", "severity"], as_index=False).size()
-            lg["severity_text"] = lg["severity"].map(SEVERITY_LABELS)
-            l_chart = (
-                alt.Chart(lg)
-                .mark_bar()
-                .encode(
-                    x=alt.X("lang:N", title="Estimated language", axis=alt.Axis(labelAngle=0)),
-                    y=alt.Y("size:Q", title="Records", stack="zero"),
-                    color=alt.Color("severity:N", scale=severity_scale(), sort=SEVERITY_ORDER, title="Severity"),
-                    tooltip=["lang:N", alt.Tooltip("severity_text:N", title="Severity"), "size:Q"],
-                )
-            )
-            st.altair_chart(
-                _style_chart(l_chart, height=240),
-                width="stretch",
-                theme=None,
-                alt="Stacked bar chart of feedback records by estimated language and severity.",
-            )
-
-    render_records_table(df, key="explorer")
-    render_evidence_drilldown(df, tax, key_prefix="exp_ev", allow_workflow=True, allow_correction=False)
+    df = _render_filter_panel(cur, key_prefix="exp", week=week, default_review="All", show_department=True,
+                              allow_multi_week_scope=True, full_df=scoped)
+    with st.container(border=True):
+        render_messages(df, tax, key="exp", empty="No matches. Try fewer words, choose All weeks or clear the filters. "
+                                                  "The region chosen at the top still applies.")
 
 
 # ==============================================================================
-# Page 8: Evaluation & transparency
+# Evaluation lab
 # ==============================================================================
-def page_evaluation(total_rows: int | None = None) -> None:
+def page_method(total_rows: int | None = None) -> None:
     active_art = active_artifacts_dir()
     db_path = active_db_path()
     st.markdown(
         """
 **Production model:** TF-IDF word (1–2 gram) + character (2–5 gram) + metadata features with linear SVMs and deterministic policy rules. Runs 100% offline on CPU.
 
-**Why TF-IDF + linear SVM:** Embedding hybrids added negligible measured benefit (+0.004 on official folds, tied on independent evaluation) while substantially increasing CPU time.
+**Why TF-IDF + linear SVM:** Embedding hybrids added very little (+0.004 on the official labels) and took far more CPU time.
 
-**Reported classifier findings (distinct evaluation settings):**
-- **Official CV validation:** **94.3%** weighted classification score (`0.5 * Macro-F1(issue) + 0.25 * Weighted-F1(severity) + 0.25 * F1(actionable)`).
-- **Mean time-split validation:** **92.3%** weighted classification score.
-- **Independent AI-labelled estimate:** **90.9%** weighted classification score.
-- **In-sample training diagnostic (`score.json`):** **1.000** on the 3,000 public training records — diagnostic only, NOT a generalisation or hidden-test estimate.
+**Measured results** are in the *Scores and precision* view. Their source files are in `FULL_CODE/docs/evidence/`.
 
-**Reported emerging-detector (`H_final`) findings:**
-- **91%** detection coverage on held-out simulated incidents with **2.0** false alerts/week on incident-free simulations.
-- Public worked example (`IT17` at `ST-D69EG`): **+1 week** lead time (`lead_score = 0.500`), **100%** evidence-valid flags (`5/5` in scored half, `12/12` overall).
-
-**Known limitations & risks:**
-- **Multilingual critical recall:** Tamil/Marathi critical complaints, especially child-injury narratives, remain weaker (1/5 critical recall on a small independent AI-labelled sample).
-- **Large-store detection:** High-volume Hyper stores require larger proportional spikes to clear normalised thresholds.
-- **Heuristic metadata:** Language tags (`en`/`hi`/`ta`/`mr`) are heuristic estimates; fuzzy store matches (`text_fuzzy`) are exploratory and cannot support official emerging flag evidence.
-- **Unverified stream:** Single unverified posts are not proof of systemic incidents, though individual critical safety/hygiene/misconduct complaints always escalate immediately.
+**Known limits:**
+- **Language tags** (`en`/`hi`/`ta`/`mr`) are estimates. Misspelled store names (`text_fuzzy`) never support an official alert.
+- **Feedback is unverified.** One post does not prove a wider problem, but each actionable high or critical complaint is escalated on its own.
 
 **Priority & separation of concerns:**
 - Management priority (`100 * max_severity + 10 * ((mean_severity_rank - 1) / 3) + 15 * actionable_frac + min(15, 5 * ln(1 + complaints)) + min(15, rate_pct) + min(10, max(0, trend_pp)) + min(10, 2 * affected_stores) + (10 if emerging_alerts > 0 else 0) + min(10, 2.5 * evidence_count)` — bounded at `<95` extra points above `100 * max_severity` so severity bands strictly dominate) guides dashboard triage only and never alters `H_final` ranking or competition submissions.
-- **Human corrections & workflow governance:** Optional human corrections and triage workflow statuses are persisted separately in SQLite (`FULL_CODE/local_state/workflow.db` or dataset-scoped `workflow.db`). They **never** overwrite `submission/R5_predictions.csv`, `FULL_CODE/artifacts/feedback_enriched.csv`, or classifier training inputs.
+- **Human corrections:** Optional human corrections are persisted separately in SQLite (`FULL_CODE/local_state/workflow.db` or dataset-scoped `workflow.db`). They **never** overwrite `submission/R5_predictions.csv`, `FULL_CODE/artifacts/feedback_enriched.csv`, or classifier training inputs.
         """
     )
 
@@ -1944,13 +1856,10 @@ def page_evaluation(total_rows: int | None = None) -> None:
         f"**Dataset key:** `{ds_key}` · **Source directory:** `{ds_source}` · **Artifacts directory:** `{active_art}`"
     )
 
-    st.subheader("Local workflow & human-correction state")
+    st.subheader("Corrections made by people", anchor=False)
     ws = workflow_summary(db_path=db_path)
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Workflow items tracked", ws["total_workflow_items"])
-    c2.metric("Feedback triaged", ws["feedback_workflow_items"])
-    c3.metric("Alerts triaged", ws["alert_workflow_items"])
-    c4.metric("Separate human annotations", ws["human_corrections"])
+    c1, _ = st.columns([1, 3])
+    c1.metric("Separate human annotations", ws["human_corrections"])
 
     hc_df = get_human_corrections(db_path=db_path)
     if not hc_df.empty:
@@ -1959,10 +1868,10 @@ def page_evaluation(total_rows: int | None = None) -> None:
 
     audit_df = get_audit_log(limit=50, db_path=db_path)
     if not audit_df.empty:
-        with st.expander(f"Recent local workflow audit log ({len(audit_df)} events)"):
+        with st.expander(f"Recent changes saved on this computer ({len(audit_df)})"):
             st.dataframe(audit_df, hide_index=True, width="stretch")
 
-    st.subheader("Build, verification & evaluator artifacts")
+    st.subheader("Build and evaluation files")
     available = [
         name
         for name in ["dataset_meta.json", "build_audit.json", "verification.json", "score.json"]
@@ -1993,7 +1902,7 @@ def _candidate_dir_signature(data_dir: Path) -> str:
 
 def _render_dataset_manager() -> None:
     """Render Dataset Manager expander to validate, process, switch, and reset datasets."""
-    with st.expander("Dataset Manager — Select, Preview & Process Dataset", expanded=False):
+    with st.container():
         active_art = active_artifacts_dir()
         active_name = str(st.session_state.get("vos_dataset_name", "Original competition dataset"))
         active_key = str(st.session_state.get("vos_dataset_key", "original"))
@@ -2003,12 +1912,20 @@ def _render_dataset_manager() -> None:
         build_txt = f"{float(build_secs):.2f}s" if build_secs is not None else "Pre-built artifacts"
         hash_txt = f"`{active_hash}`" if active_hash else "built-in"
 
-        st.info(
-            f"**Active dataset:** {active_name} (`{active_key}`, hash {hash_txt}) · "
-            f"**Build time:** {build_txt}\n\n"
-            f"**Artifacts:** `{active_art}` · **Source:** `{active_src}`\n\n"
-            f"Official submission files & original dataset remain protected."
-        )
+        st.caption("Switching datasets uses the saved model and keeps your original data and submission files intact.")
+        with st.expander("Active dataset details"):
+            st.markdown(f"**{active_name}** · {build_txt}")
+            st.caption(f"Source · `{active_src}`  \nFingerprint · {hash_txt}")
+
+        done = [d for d in list_processed_datasets() if d.get("dataset_key") != active_key]
+        if done:
+            o1, o2 = st.columns([3, 1], vertical_alignment="bottom")
+            pick = o1.selectbox(
+                "Switch to a dataset processed earlier", range(len(done)), key="dm_open_pick",
+                format_func=lambda i: f"{done[i]['dataset_name']} · {done[i]['rows']:,} records · {done[i]['created_at']}",
+            )
+            if o2.button("Open", key="dm_open_btn"):
+                _activate_dataset(done[pick])
 
         source = st.selectbox(
             "Dataset source",
@@ -2141,14 +2058,7 @@ def _render_dataset_manager() -> None:
                 progress_bar.empty()
                 st.error(f"Dataset processing failed: {exc}")
             else:
-                st.session_state["vos_dataset_key"] = result["dataset_key"]
-                st.session_state["vos_dataset_name"] = result["dataset_name"]
-                st.session_state["vos_artifacts_dir"] = result["artifacts_dir"]
-                st.session_state["vos_source_dir"] = result["source_dir"]
-                st.session_state["vos_build_seconds"] = result["build_seconds"]
-                st.session_state["vos_dataset_hash"] = result["dataset_hash"]
-                _clear_dataset_widget_state(reset_manager_inputs=False)
-                st.rerun()
+                _activate_dataset(result)
 
         if validation is not None:
             if validation["ok"]:
@@ -2168,7 +2078,7 @@ def _render_dataset_manager() -> None:
                 m4.metric("Preview labels", f"{int(summary_info.get('label_rows', 0)):,}")
                 d_min = summary_info.get("date_min") or "N/A"
                 d_max = summary_info.get("date_max") or "N/A"
-                m5.metric("Preview dates", f"{d_min} → {d_max}")
+                m5.markdown(f"**Preview dates**  \n{d_min} to  \n{d_max}")
 
             files_info = validation.get("files") or []
             if files_info:
@@ -2181,487 +2091,426 @@ def _render_dataset_manager() -> None:
                 st.dataframe(preview_df, hide_index=True, width="stretch")
 
 
+def _active_source_dir() -> Path:
+    return Path(str(st.session_state.get("vos_source_dir") or resolve_original_data_dir()))
+
+
+def render_complaint_tester(key: str) -> None:
+    """Classify one typed complaint with the saved model."""
+    src = _active_source_dir()
+    if not (src / "store_master.csv").is_file():
+        st.error(f"The dataset folder is no longer available: {src}. Choose another dataset first.")
+        return
+    stores = pd.read_csv(src / "store_master.csv", dtype={"store_id": str}).sort_values("store_name")
+    names = dict(zip(stores["store_id"], stores["store_name"]))
+    with st.form(f"{key}_form"):
+        text = st.text_area("Complaint", key=f"{key}_text", height=110,
+                            placeholder="English, Hinglish, Tamil or Marathi in English letters. Example: freezer band hai, ice cream melt ho gaya")
+        c1, c2, c3 = st.columns(3)
+        channel = c1.selectbox("Where it came from", CHANNELS, format_func=lambda c: CHANNEL_LABELS.get(c, c), key=f"{key}_channel")
+        store = c2.selectbox("Store", [None, *names], format_func=lambda i: "Not given (look for it in the text)" if i is None else names[i], key=f"{key}_store")
+        rating = c3.selectbox("Star rating", [None, 1, 2, 3, 4, 5], format_func=lambda r: "Not given" if r is None else str(r), key=f"{key}_rating")
+        if st.form_submit_button("Classify complaint", type="primary"):
+            try:
+                st.session_state[key] = {"text": text, "result": classify_one(text, src, channel=channel, store_id=store, rating=rating)}
+            except ValueError as exc:
+                st.session_state.pop(key, None)
+                st.error(str(exc))
+    saved = st.session_state.get(key)
+    if not saved:
+        return
+    r, why = saved["result"], saved["result"]["explanation"]
+    with st.container(border=True):
+        st.markdown(f"#### {escape(r['issue_type_name'])} &nbsp; {severity_badge_html(r['severity'])}", unsafe_allow_html=True)
+        for col, (label, value) in zip(st.columns(4), [
+            ("Department", r["owner_function"]),
+            ("Actionable", "Yes" if int(r["actionable"]) else "No"),
+            ("Store", r["store_name"] if pd.notna(r["store_name"]) else "Not identified"),
+            ("Needs human review", "Yes" if r["review_required"] else "No"),
+        ]):
+            col.markdown(f"{label}  \n**{value}**")
+        if r["severity"] == "critical":
+            st.error("**Escalate today.** One critical complaint needs a person to check it, even though a single complaint can never raise an emerging alert.")
+        st.markdown(f"**Suggested next step:** {r['recommended_action']}")
+        st.info(saved["text"])
+        st.markdown(f"**Why this severity:** {why['severity_reason']}\n\n**Why {'actionable' if int(r['actionable']) else 'not actionable'}:** {why['actionable_reason']}")
+        if r["review_reason"]:
+            st.warning(f"**Check this one:** {r['review_reason']}.")
+        with st.expander("How the model decided (technical details)"):
+            st.markdown(f"**Words that pushed it towards this category:** {', '.join(why['influential_words']) or 'none; it relied on spelling patterns and context'}")
+            st.dataframe(pd.DataFrame(why["candidates"]).rename(columns={"issue_type_id": "Code", "issue_type": "Closest categories", "score": "Model score"}),
+                         hide_index=True, width="stretch")
+            st.caption(f"Gap between the two best: {r['issue_margin']:.2f} (below {_review_margin():.2f} asks for review). Scores are not probabilities. "
+                       f"Estimated language: {LANG_LABELS.get(r['lang'], r['lang'])}.")
+
+
+def render_batch_classifier() -> None:
+    """Classify a CSV of new feedback without touching the active dataset."""
+    st.markdown("Upload a CSV with a **text** column. `feedback_id`, `channel`, `created_at`, `store_id` and `rating` are optional. "
+                "The results are shown here only and are not added to the dashboard.")
+    up = st.file_uploader("New feedback (CSV)", type=["csv"], key="ws_batch_file")
+    if up is not None:
+        raw = up.getvalue()
+        sig = (hashlib.sha256(raw).hexdigest(), str(_active_source_dir()))
+        if st.session_state.get("ws_batch", {}).get("sig") != sig:
+            st.session_state.pop("ws_batch", None)
+            try:
+                with st.spinner("Classifying with the saved model..."):
+                    st.session_state["ws_batch"] = {"sig": sig, "result": classify_table(read_feedback_csv(raw), _active_source_dir())}
+            except (ValueError, FileNotFoundError) as exc:
+                st.error(str(exc))
+                return
+    saved = st.session_state.get("ws_batch")
+    if up is None or not saved:
+        return
+    res = saved["result"]
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Classified", f"{len(res):,}")
+    k2.metric("Actionable", f"{int(res['actionable'].sum()):,}")
+    k3.metric("High / Critical", f"{int(res['severity'].isin(['high', 'critical']).sum()):,}")
+    k4.metric("Needs human review", f"{int(res['review_required'].sum()):,}")
+    show = res.assign(severity=res["severity"].map(SEVERITY_LABELS), actionable=np.where(res["actionable"].eq(1), "Yes", "No"),
+                      store_name=res["store_name"].fillna("Not identified"))
+    st.dataframe(show[["text", "issue_type_name", "severity", "actionable", "store_name", "owner_function", "review_reason", "recommended_action"]].head(500).rename(columns={
+        "text": "Feedback", "issue_type_name": "Issue", "severity": "Severity", "actionable": "Actionable", "store_name": "Store",
+        "owner_function": "Department", "review_reason": "Review because", "recommended_action": "Suggested next step"}), hide_index=True, width="stretch")
+    if len(res) > 500:
+        st.caption(f"Showing the first 500 of {len(res):,} rows. The download has all of them.")
+    st.download_button("Download results (CSV)", res.to_csv(index=False), file_name="classified_feedback.csv", mime="text/csv", key="dl_ws_batch")
+
+
+def page_workspace() -> None:
+    view = view_picker(["Test a complaint", "Classify a file", "Switch dataset"], "ws_view")
+    if view == "Test a complaint":
+        render_complaint_tester("ws_one")
+    elif view == "Classify a file":
+        render_batch_classifier()
+    else:
+        _render_dataset_manager()
+
+
+def render_detector_runner(m: pd.DataFrame, alerts_all: pd.DataFrame, week: pd.Timestamp, tax: pd.DataFrame) -> None:
+    """Run the official detect.py on the active dataset and compare with the dashboard."""
+    src = _active_source_dir()
+    st.markdown("Check for unusual increases at individual stores across **all regions**. The detector uses feedback through Sunday.")
+    first, last = m["week_start"].min(), m["week_start"].max() + pd.Timedelta(days=6)
+    date_key = f"lab_as_of_{pd.Timestamp(week):%Y%m%d}"
+    picker, example = st.columns([3, 2], vertical_alignment="bottom")
+    if date_key not in st.session_state:
+        st.session_state[date_key] = pd.Timestamp(week).date()
+    if not alerts_all.empty:
+        sample = pd.to_datetime(alerts_all.as_of_week_start).min().date()
+        if example.button(f"Try an alert week · {sample:%d %b}", key="lab_example"):
+            st.session_state[date_key] = sample
+    as_of = picker.date_input("Pick any day in the week",
+                              min_value=first.date(), max_value=last.date(), key=date_key)
+    if as_of is None:
+        st.session_state.pop("lab_run", None)
+        st.info("Choose a date to run the detector.")
+        return
+    monday = pd.Timestamp(as_of) - pd.Timedelta(days=as_of.weekday())
+    sunday = monday + pd.Timedelta(days=6)
+    st.caption(f"Checking {monday:%d %b} – {sunday:%d %b %Y}")
+    signature = (str(src), _candidate_dir_signature(src), as_of, pd.Timestamp(week))
+    if st.session_state.get("lab_run", {}).get("signature") != signature:
+        st.session_state.pop("lab_run", None)
+    if st.button("Run official detector", type="primary", key="lab_run_btn"):
+        st.session_state.pop("lab_run", None)
+        with st.spinner("Classifying feedback and checking each store for unusual growth…", show_time=True):
+            try:
+                st.session_state["lab_run"] = {"signature": signature, **run_detector(src, as_of)}
+            except OSError as exc:
+                st.error(f"Could not run the detector. {exc}")
+    run = st.session_state.get("lab_run")
+    if not run:
+        with st.expander("Run from the command line"):
+            st.code(official_command(src / "feedback.csv", str(as_of), "flags.csv"), language="bash")
+        return
+    if not run["ok"]:
+        st.error("The detector failed. Check the log and the active dataset before retrying.")
+    else:
+        saved = alerts_all[alerts_all.as_of_week_start.eq(f"{monday:%Y-%m-%d}")]
+        if same_flags(saved, run["flags"]):
+            st.success("Matches the dashboard exactly. Alerts, confidence and evidence agree.")
+        else:
+            st.error("Results differ from the saved dashboard. Process the data again under Try it > Use different data.")
+        left, right = st.columns(2)
+        left.metric("Alerts raised", str(len(run["flags"])))
+        right.metric("Run time", f"{run['seconds']:.1f} s")
+        if run["flags"].empty:
+            st.info("Run complete. No store met the alert rules this week. Individual complaints can still need action.")
+    with st.expander("Program log", expanded=not run["ok"]):
+        st.code(run["command"], language="bash")
+        st.code(run["log"] or "(no output)", language=None)
+    if not run["ok"]:
+        return
+    by_id = m.set_index("feedback_id")
+    names = dict(zip(tax["issue_type_id"], tax["issue_type"]))
+    for f in run["flags"].to_dict("records"):
+        ids = [i for i in str(f["evidence_feedback_ids"]).split(";") if i in by_id.index]
+        ev = by_id.loc[ids].reset_index()
+        st.markdown(f"**{names.get(f['issue_type_id'], f['issue_type_id'])} — {ev['store_name'].iloc[0] if len(ev) else f['store_id']}**")
+        st.caption(f"{len(ev)} supporting entries · Detector score {f['confidence']:.3f} (ranking only)")
+        st.dataframe(ev[["feedback_id", "created_at", "channel", "text"]], hide_index=True, width="stretch")
+    st.download_button("Download flags (CSV)", run["csv"], file_name=f"flags_{monday:%Y-%m-%d}.csv", mime="text/csv", key="dl_lab_flags")
+
+
+def render_scores() -> None:
+    """Responsibility view. Every number is read from a committed evidence file; nothing is typed in here."""
+    val, oof, sim, safety = (load_evidence(n) for n in ("validation", "score_oof", "detector_simulation", "safety_word_audit"))
+    path = ART / "score.json"
+    sc = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    st.caption("Original competition data · Public labels and simulations only. The hidden-test score is unknown.")
+    left, right = st.columns(2)
+    left.metric("Classification on held-out weeks", f"{val['classification_score']:.3f}",
+                help="Weeks 11–13 were excluded from training for this measurement.")
+    right.metric("Serious cases identified", f"{val['severity']['caught_as_high_or_critical']} of {val['severity']['true_high_or_critical']}",
+                 help="High or critical cases identified as high or critical in the held-out weeks.")
+
+    st.subheader("Escalation precision")
+    st.info(precision_statement())
+    with st.expander("Compare validation methods and escalation rules"):
+        vp = val["precision_statement"]
+        rows = [("Held-out weeks 11-13", val["n"], vp), ("Out-of-fold, weeks 1-13", oof["labelled_rows"], oof["precision_statement"])]
+        if sc:
+            rows.append(("In-sample, not a generalisation estimate", sc["n_scored"], sc["precision_statement"]))
+        st.dataframe(pd.DataFrame([{
+            "Test": name, "Labelled records": n,
+            "Marked actionable": p["escalated_records"], "Truly actionable": f"{100 * p['escalated_truly_actionable']:.1f}%",
+            "Actionable and high/critical": p["escalated_high_or_critical"], "Truly actionable ": f"{100 * p['escalated_high_or_critical_truly_actionable']:.1f}%",
+            "High/critical caught": f"{100 * p['recall_of_true_high_or_critical']:.1f}%",
+        } for name, n, p in rows]), hide_index=True, width="stretch")
+        sev = val["severity"]
+        st.markdown(
+            f"On held-out weeks the model rated {sev['caught_as_high_or_critical']} of {sev['true_high_or_critical']} truly high or critical records as high or critical, "
+            f"and {sev['caught_as_critical']} of {sev['true_critical']} critical ones as critical. The rest were missed."
+        )
+        if sc:
+            st.markdown(f"**Flag precision:** {sc['flag_precision']:.2f} of {sc['n_flags_valid']} valid alerts in weeks 1-13 match the one public incident. The others are not known to be wrong or right.")
+        st.markdown(f"**Escalation rule.** {escalation_rule()}")
+
+    st.subheader("Results by language")
+    st.dataframe(pd.DataFrame([{
+        "Language": v["name"], "Labelled records": v["n"], "Classification score": f"{v['classification_score']:.3f}",
+        "95% range": f"{v['ci95'][0]:.3f} to {v['ci95'][1]:.3f}", "Issue type correct": f"{100 * v['issue_accuracy']:.1f}%",
+        "High/critical caught": f"{v['high_or_critical_caught']} of {v['high_or_critical']}",
+    } for v in val["language"].values()]), hide_index=True, width="stretch")
+    st.warning(
+        "Tamil and Marathi are weaker, and their samples are small, so these figures are uncertain. "
+        "Serious complaints that are not in English always go to a person for review."
+    )
+
+    st.subheader("Official evaluator on the public labels")
+    cols = st.columns(2)
+    cols[0].metric("Primary score, out-of-fold", f"{oof['primary_score']:.3f}", help="Each record was predicted by a model that had not seen it.")
+    if sc:
+        cols[1].metric("Primary score, in-sample", f"{sc['primary_score']:.3f}", help="Not a generalisation estimate: the model was trained on these labels.")
+    st.markdown(
+        f"Out-of-fold classification is {oof['classification_score']:.3f}. The lead score, {oof['lead_score']:.3f} in both, comes from one public incident found 1 week before the naive detector."
+    )
+    st.dataframe(pd.DataFrame([(k, f"{v:.3f}") for k, v in {**val["folds"], "average": val["fold_mean"]}.items()], columns=["Train on earlier weeks, test on later weeks", "Classification score"]), hide_index=True, width="stretch")
+
+    st.subheader("Emerging-issue detector in simulations")
+    d = sim["current_classifier"]["all_1440_worlds"]
+    st.dataframe(pd.DataFrame([
+        ("Planted incidents found", f"{100 * d['detection_coverage']:.0f}%"), ("Lead score", f"{d['lead_score']:.3f}"),
+        ("False alerts per week when nothing happened", f"{d['false_alerts_per_week_without_incidents']:.1f}"),
+        *((f"Found in {k} stores", f"{100 * v:.0f}%") for k, v in d["coverage_by_store_format"].items()),
+    ], columns=[f"{d['worlds']:,} simulated worlds", "Result"]), hide_index=True, width="stretch")
+
+    st.subheader("Known weak spots")
+    f = safety["official_labels_out_of_fold"]
+    st.markdown(
+        "- **Large Hyper stores** need a bigger rise before an alert.\n"
+        f"- **A safety word is not proof.** Of {f['rows_found']} labelled records that mention one but were rated low or medium, {f['truly_high_or_critical']} were truly serious. They go to Needs review.\n"
+        "- **Feedback is unverified.** An alert is a reason to check, not proof."
+    )
+
+
+def render_run_yourself() -> None:
+    src = _active_source_dir()
+    weeks = pd.read_csv(src / "week_calendar.csv")["week_start"].astype(str).str[:10].tolist() if (src / "week_calendar.csv").is_file() else []
+    last = weeks[-1] if weeks else "YYYY-MM-DD"
+    st.markdown("The detector does not need this website. Open a terminal in the project folder.")
+    st.markdown("**One week**")
+    st.code(official_command(src / "feedback.csv", last, "week.csv"), language="bash")
+    st.markdown("**All 13 scored weeks** (about three minutes; one file per week in `flags/`)")
+    loop = official_command(src / "feedback.csv", "$w", "flags/$w.csv")
+    st.code(f"for w in {' '.join(weeks[-13:])}; do {loop}; done", language="bash")
+    st.markdown("**Official evaluator on the public labels**")
+    st.code("python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv", language="bash")
+    st.markdown(
+        "Put the judges' files together in one folder: `feedback.csv`, `store_master.csv`, `issue_taxonomy.csv`, `week_calendar.csv` "
+        "and `feedback_labels_train.csv`. The detector reads them from the folder that contains `feedback.csv`. No internet is needed."
+    )
+
+
+def page_lab(m: pd.DataFrame, alerts_all: pd.DataFrame, week: pd.Timestamp, tax: pd.DataFrame) -> None:
+    views = ["Run the detector", "Test a complaint", "Scores and precision", "Run it yourself", "Method and records"]
+    view = view_picker(views, "lab_view")
+    if view == views[0]:
+        render_detector_runner(m, alerts_all, week, tax)
+    elif view == views[1]:
+        render_complaint_tester("ws_one")
+    elif view == views[2]:
+        render_scores()
+    elif view == views[3]:
+        render_run_yourself()
+    else:
+        page_method(total_rows=len(m))
+
+
+def _render_first_run(active_art: Path) -> None:
+    """Shown when a dataset has not been processed on this computer yet (for example after unzipping the project)."""
+    st.title("Zenvo · Voice of Store")
+    if active_art.resolve() != ART.resolve():
+        st.error(f"The processed files for this dataset are missing: {active_art}")
+        if st.button("Reset to original dataset", key="missing_art_reset_btn"):
+            _reset_to_original_dataset()
+        return
+    src = resolve_original_data_dir()
+    missing = [f for f in REQUIRED_FILES if not (src / f).is_file()]
+    if missing:
+        st.warning(f"Put the official CSV files in the folder `{BASE.parent / 'data'}`, then reload this page. Missing: {', '.join(missing)}")
+        return
+    st.info("The dataset has not been processed on this computer yet. This takes about a minute and needs no internet.")
+    if st.button("Process the original dataset", type="primary", key="first_build_btn"):
+        bar = st.progress(0.0, text="Starting...")
+        build(src, ART, write_submission=False, progress_cb=lambda f, msg: bar.progress(min(max(f, 0.0), 1.0), text=msg))
+        st.rerun()
+
+
 # ==============================================================================
 # App entrypoint
 # ==============================================================================
+BRAND_HTML = (
+    '<div class="z-brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">'
+    '<path fill="currentColor" d="M3 3H31L22 12H0ZM11 14H24L11 27H0ZM17 24H31L26 29H12Z"/></svg>'
+    '<div><b>Zenvo</b><span>Reads every customer message and shows each store what to fix first.</span></div></div>'
+)
+
+
+def _week_label(x, alert_counts: dict) -> str:
+    start = pd.Timestamp(x)
+    end = start + pd.Timedelta(days=6)
+    n = alert_counts.get(start.strftime("%Y-%m-%d"), 0)
+    dates = f"{start:%d %b} to {end:%d %b %Y}" if start.month != end.month or start.year != end.year else f"{start:%d}–{end:%d %b %Y}"
+    return dates + (f"  ({_plural(n, 'warning')})" if n else "")
+
+
 def main() -> None:
-    st.set_page_config(page_title="Voice of Store · Saffron Retail Group", page_icon="◈", layout="wide")
+    st.set_page_config(page_title="Zenvo · Voice of Store", page_icon="◈", layout="wide", initial_sidebar_state="collapsed")
     _init_dataset_state()
-    st.markdown(
-        """
-        <style>
-        :root, .stApp {
-            color-scheme: light;
-            --vos-bg: #f4f7fa;
-            --vos-surface: #ffffff;
-            --vos-ink: #123b4a;
-            --vos-muted: #3b5563;
-            --vos-primary: #087e80;
-            --vos-primary-dark: #065f61;
-            --vos-border: #cbd5e1;
-        }
-        html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-            background-color: var(--vos-bg);
-            color: var(--vos-ink);
-            max-width: 100%;
-            overflow-x: clip;
-        }
-        [data-testid="stHeader"] {
-            background: rgba(244, 247, 250, 0.94);
-            color: var(--vos-ink);
-            backdrop-filter: blur(6px);
-        }
-        [data-testid="stMainBlockContainer"] {
-            padding-top: 2.5rem;
-            padding-bottom: 3rem;
-            max-width: 100%;
-            overflow-x: clip;
-        }
-
-        /* Explicit high-contrast text & light surfaces (resilient even without launcher CLI theme flags) */
-        [data-testid="stAppViewContainer"] [data-testid="stMarkdownContainer"] p,
-        [data-testid="stAppViewContainer"] [data-testid="stMarkdownContainer"] li,
-        [data-testid="stAppViewContainer"] [data-testid="stMarkdownContainer"] strong,
-        [data-testid="stWidgetLabel"],
-        [data-testid="stWidgetLabel"] p,
-        [data-testid="stRadio"] label p,
-        [data-testid="stCheckbox"] label p,
-        [data-baseweb="tab"] {
-            color: var(--vos-ink);
-        }
-        [data-testid="stCaptionContainer"],
-        [data-testid="stCaptionContainer"] p {
-            color: var(--vos-muted) !important;
-            opacity: 1 !important;
-        }
-        [data-testid="stAppViewContainer"] code {
-            color: #0f3340;
-            background-color: #e6eff4;
-        }
-
-        /* Headings with responsive scaling & clean wrapping */
-        h1, h2, h3, h4 {
-            color: var(--vos-ink);
-            letter-spacing: -0.01em;
-            overflow-wrap: break-word;
-            word-break: normal;
-        }
-        [data-testid="stMain"] h1 {
-            font-size: clamp(1.5rem, 2.8vw, 2.25rem) !important;
-            line-height: 1.2 !important;
-            margin-bottom: 0.25rem !important;
-        }
-        [data-testid="stMain"] h2 {
-            font-size: clamp(1.2rem, 2.1vw, 1.55rem) !important;
-            line-height: 1.25 !important;
-        }
-        [data-testid="stMain"] h3 {
-            font-size: clamp(1.05rem, 1.55vw, 1.28rem) !important;
-            line-height: 1.3 !important;
-            margin-top: 0.5rem !important;
-            margin-bottom: 0.5rem !important;
-        }
-
-        /* Sidebar styling & comfortable touch targets */
-        [data-testid="stSidebar"],
-        [data-testid="stSidebar"] > div {
-            background-color: var(--vos-surface);
-            color: var(--vos-ink);
-            border-right: 1px solid var(--vos-border);
-        }
-        [data-testid="stSidebar"] h1 {
-            font-size: 1.35rem !important;
-            line-height: 1.25 !important;
-        }
-        [data-testid="stSidebar"] [role="radiogroup"] {
-            gap: 2px;
-        }
-        [data-testid="stSidebar"] [role="radiogroup"] label {
-            min-height: 36px;
-            padding: 5px 8px;
-            border-radius: 8px;
-            transition: background-color 0.15s ease;
-        }
-        [data-testid="stSidebar"] [role="radiogroup"] label:hover {
-            background-color: #eef6f7;
-        }
-        [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-            background-color: #e2f2f2;
-            font-weight: 600;
-        }
-        [data-testid="stExpandSidebarButton"] button,
-        [data-testid="stSidebarCollapseButton"] button {
-            color: var(--vos-ink) !important;
-            background-color: var(--vos-surface) !important;
-            border: 1px solid var(--vos-border) !important;
-            border-radius: 8px !important;
-            min-width: 36px;
-            min-height: 36px;
-        }
-
-        /* Form inputs, selectboxes, expanders, alerts, tabs, buttons */
-        [data-baseweb="select"] > div,
-        [data-baseweb="input"] > div,
-        [data-baseweb="base-input"],
-        [data-baseweb="textarea"] {
-            background-color: var(--vos-surface);
-            color: var(--vos-ink);
-            border-color: var(--vos-border);
-        }
-        [data-baseweb="select"] span,
-        [data-baseweb="select"] input,
-        [data-baseweb="input"] input,
-        [data-baseweb="textarea"] textarea {
-            color: var(--vos-ink);
-        }
-        [data-baseweb="popover"],
-        [data-baseweb="menu"],
-        [role="listbox"] {
-            background-color: var(--vos-surface);
-            color: var(--vos-ink);
-        }
-        [role="option"] {
-            color: var(--vos-ink);
-        }
-        [role="option"]:hover {
-            background-color: #e6f4f4;
-        }
-        [data-baseweb="tag"] {
-            background-color: #e6f4f4;
-            color: #0f3340;
-            border: 1px solid #99d5d6;
-        }
-        [data-testid="stExpander"] {
-            background-color: var(--vos-surface);
-            border: 1px solid var(--vos-border);
-            border-radius: 10px;
-        }
-        [data-testid="stExpander"] summary,
-        [data-testid="stExpander"] summary p,
-        [data-testid="stExpander"] summary svg {
-            color: var(--vos-ink);
-        }
-        [data-testid="stForm"] {
-            background-color: var(--vos-surface);
-            border: 1px solid var(--vos-border);
-            border-radius: 10px;
-            padding: 1rem;
-        }
-        [data-testid="stAlert"] [data-testid="stAlertContainer"],
-        [data-testid="stAlert"] [data-testid="stAlertContainer"] p,
-        [data-testid="stAlert"] [data-testid="stAlertContainer"] strong {
-            color: var(--vos-ink);
-        }
-        [data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]) [data-testid="stAlertContainer"] {
-            background-color: #e8f4f8;
-            border-left: 4px solid #087e80;
-        }
-        [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) [data-testid="stAlertContainer"] {
-            background-color: #fef6e6;
-            border-left: 4px solid #b45309;
-        }
-        [data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]) [data-testid="stAlertContainer"] {
-            background-color: #ecfdf5;
-            border-left: 4px solid #047857;
-        }
-        [data-testid="stAlert"]:has([data-testid="stAlertContentError"]) [data-testid="stAlertContainer"] {
-            background-color: #fef2f2;
-            border-left: 4px solid #b91c1c;
-        }
-        [data-testid="stDownloadButton"] button,
-        [data-testid="stFormSubmitButton"] button,
-        [data-testid="stBaseButton-secondary"] {
-            background-color: var(--vos-surface);
-            color: #0f3340;
-            border: 1px solid var(--vos-primary);
-            min-height: 40px;
-            font-weight: 600;
-        }
-        [data-testid="stDownloadButton"] button p,
-        [data-testid="stFormSubmitButton"] button p,
-        [data-testid="stBaseButton-secondary"] p {
-            color: #0f3340 !important;
-        }
-        [data-testid="stBaseButton-secondary"]:hover,
-        [data-testid="stDownloadButton"] button:hover,
-        [data-testid="stFormSubmitButton"] button:hover {
-            background-color: #e6f4f4;
-            color: var(--vos-primary-dark);
-            border-color: var(--vos-primary-dark);
-        }
-        [data-testid="stBaseButton-primary"] {
-            background-color: var(--vos-primary);
-            color: #ffffff;
-            border: 1px solid var(--vos-primary-dark);
-            min-height: 40px;
-            font-weight: 600;
-        }
-        [data-testid="stBaseButton-primary"] p {
-            color: #ffffff !important;
-        }
-
-        /* Accessible keyboard focus rings */
-        button:focus-visible,
-        a:focus-visible,
-        input:focus-visible,
-        select:focus-visible,
-        textarea:focus-visible,
-        [tabindex]:focus-visible,
-        [role="radio"]:focus-visible,
-        [role="tab"]:focus-visible {
-            outline: 3px solid var(--vos-primary) !important;
-            outline-offset: 2px !important;
-            box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px var(--vos-primary) !important;
-        }
-
-        /* KPI cards: equal height, crisp contrast, never clip or ellipsis numbers */
-        [data-testid="stMetric"] {
-            background: var(--vos-surface);
-            color: var(--vos-ink);
-            padding: 14px 16px;
-            border-radius: 10px;
-            border: 1px solid #e2e8f0;
-            border-top: 3px solid var(--vos-primary);
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-            height: 100%;
-            box-sizing: border-box;
-        }
-        [data-testid="stMetricLabel"],
-        [data-testid="stMetricLabel"] p {
-            color: var(--vos-muted) !important;
-            font-weight: 600 !important;
-            font-size: 0.85rem !important;
-            line-height: 1.25 !important;
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-        }
-        [data-testid="stMetricValue"],
-        [data-testid="stMetricValue"] > div {
-            color: #0f3340 !important;
-            font-size: clamp(1.35rem, 2.2vw, 1.95rem) !important;
-            font-weight: 700 !important;
-            line-height: 1.15 !important;
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-            overflow-wrap: anywhere !important;
-        }
-        [data-testid="stMetricDelta"] {
-            color: #334e5c !important;
-            background-color: #f1f5f9;
-            white-space: normal !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-            font-size: 0.78rem !important;
-        }
-
-        /* KPI horizontal strips become responsive CSS grids at all breakpoints */
-        [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) {
-            display: grid !important;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
-            gap: 0.85rem !important;
-            align-items: stretch !important;
-        }
-        [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > [data-testid="stColumn"] {
-            width: 100% !important;
-            min-width: 0 !important;
-            max-width: 100% !important;
-            flex: 1 1 auto !important;
-            display: flex !important;
-            flex-direction: column !important;
-        }
-        [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > [data-testid="stColumn"] > div,
-        [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) [data-testid="stElementContainer"] {
-            height: 100%;
-        }
-
-        /* Media, charts, tables, JSON never cause page-level horizontal overflow */
-        [data-testid="stDataFrame"],
-        [data-testid="stVegaLiteChart"],
-        [data-testid="stArrowVegaLiteChart"],
-        [data-testid="stJson"],
-        iframe {
-            max-width: 100% !important;
-        }
-        [data-testid="stJson"] {
-            overflow-x: auto;
-            background-color: var(--vos-surface);
-            border: 1px solid var(--vos-border);
-            border-radius: 8px;
-            padding: 0.75rem;
-        }
-
-        /* Tablet layout (641px - 1024px) */
-        @media (max-width: 1024px) and (min-width: 641px) {
-            [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]):has(> [data-testid="stColumn"]:nth-child(5):last-child) {
-                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-                gap: 0.75rem !important;
-            }
-            [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]):has(> [data-testid="stColumn"]:nth-child(4):last-child) {
-                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 0.75rem !important;
-            }
-            [data-testid="stExpander"]:not(:has([data-testid="stMetric"])) [data-testid="stHorizontalBlock"] {
-                display: grid !important;
-                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 0.75rem !important;
-            }
-            [data-testid="stExpander"]:not(:has([data-testid="stMetric"])) [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
-                width: 100% !important;
-                min-width: 0 !important;
-                max-width: 100% !important;
-                flex: 1 1 auto !important;
-            }
-        }
-
-        /* Stack multi-column charts, drilldowns, and forms cleanly at <= 900px (fixes 641-768px narrow column bug) */
-        @media (max-width: 900px) {
-            [data-testid="stHorizontalBlock"]:not(:has([data-testid="stMetric"])) {
-                display: flex !important;
-                flex-direction: column !important;
-                gap: 0.75rem !important;
-            }
-            [data-testid="stHorizontalBlock"]:not(:has([data-testid="stMetric"])) > [data-testid="stColumn"] {
-                width: 100% !important;
-                min-width: 100% !important;
-                max-width: 100% !important;
-                flex: 1 1 100% !important;
-            }
-        }
-
-        /* Re-enable 2x2 filter grid inside expanders on tablet portrait (641px - 900px) */
-        @media (max-width: 900px) and (min-width: 641px) {
-            [data-testid="stExpander"]:not(:has([data-testid="stMetric"])) [data-testid="stHorizontalBlock"] {
-                display: grid !important;
-                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 0.75rem !important;
-            }
-            [data-testid="stExpander"]:not(:has([data-testid="stMetric"])) [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
-                width: 100% !important;
-                min-width: 0 !important;
-                max-width: 100% !important;
-                flex: 1 1 auto !important;
-            }
-        }
-
-        /* Mobile layout (<= 640px) */
-        @media (max-width: 640px) {
-            [data-testid="stMainBlockContainer"] {
-                padding-left: 0.875rem !important;
-                padding-right: 0.875rem !important;
-                padding-top: 2.75rem !important;
-                padding-bottom: 2rem !important;
-            }
-            [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) {
-                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 0.625rem !important;
-            }
-            [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]):has(> [data-testid="stColumn"]:nth-child(5):last-child) > [data-testid="stColumn"]:first-child {
-                grid-column: 1 / -1;
-            }
-            [data-testid="stMetric"] {
-                padding: 10px 12px !important;
-            }
-            [data-testid="stMetricLabel"],
-            [data-testid="stMetricLabel"] p {
-                font-size: 0.78rem !important;
-            }
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    style = (BASE / "ui" / "theme.css").read_text(encoding="utf-8")
+    st.markdown(f"<style>{style}</style>", unsafe_allow_html=True)
 
     active_art = active_artifacts_dir()
     if not (active_art / "feedback_enriched.csv").exists():
-        st.error(f"Analytical artifacts not found in `{active_art}`. Run `python FULL_CODE/build.py --data data` or reset to the original dataset.")
-        if active_art.resolve() != ART.resolve():
-            if st.button("Reset to original dataset", key="missing_art_reset_btn"):
-                _reset_to_original_dataset()
+        _render_first_run(active_art)
         st.stop()
 
     m_base, alerts_all, tax = load_artifacts(active_art, _artifacts_cache_token(active_art))
     m = attach_local_state(m_base, db_path=active_db_path())
 
-    st.sidebar.title("◈ Voice of Store")
-    # Preserve sidebar.radio[0] as the page navigation widget for integration tests.
-    page = st.sidebar.radio("Workspace", PAGES)
-
+    # ---- Header: what this site is, and the two choices that apply to every page ----
     alert_counts_by_week = (
         alerts_all["as_of_week_start"].value_counts().to_dict() if not alerts_all.empty else {}
     )
     weeks_sorted = sorted(m["week_start"].unique(), reverse=True)
-    week = st.sidebar.selectbox(
-        "Reporting week",
-        weeks_sorted,
-        format_func=lambda x: (
-            f"{pd.Timestamp(x):%d %b %Y}"
-            + (
-                f" ({alert_counts_by_week[pd.Timestamp(x).strftime('%Y-%m-%d')]} alert)"
-                if alert_counts_by_week.get(pd.Timestamp(x).strftime("%Y-%m-%d"), 0) == 1
-                else (
-                    f" ({alert_counts_by_week[pd.Timestamp(x).strftime('%Y-%m-%d')]} alerts)"
-                    if alert_counts_by_week.get(pd.Timestamp(x).strftime("%Y-%m-%d"), 0) > 1
-                    else ""
-                )
-            )
-        ),
-    )
-    region = st.sidebar.selectbox("Region", ["All regions"] + sorted(m["region"].dropna().unique().tolist()))
+    if st.session_state.get("report_week") is not None and st.session_state.report_week not in weeks_sorted:
+        del st.session_state["report_week"]
+    regions = ["All regions"] + sorted(m["region"].dropna().unique().tolist()) + ([CHAIN_WIDE_OPTION] if m["region"].isna().any() else [])
+    if st.session_state.get("region_filter") not in (None, *regions):
+        del st.session_state["region_filter"]
 
-    scoped = m if region == "All regions" else m[m["region"].eq(region)]
+    with st.container(key="z_header"):
+        brand, pick_region, pick_week = st.columns([2.2, 1, 1], vertical_alignment="bottom")
+        brand.html(BRAND_HTML)
+        region = pick_region.selectbox(
+            "Which region?", regions, key="region_filter",
+            format_func=lambda r: "Every region" if r == "All regions" else ("Online orders (no store)" if r == CHAIN_WIDE_OPTION else r),
+        )
+        week = pick_week.selectbox(
+            "Which week?", weeks_sorted, key="report_week",
+            format_func=lambda x: _week_label(x, alert_counts_by_week),
+        )
+
+    page = st.radio(
+        "Pages", PAGES, key="workspace_page", horizontal=True, label_visibility="collapsed",
+        format_func=lambda p: f"{PAGE_ICONS[p]} {PAGE_LABELS[p]}",
+    )
+
+    scoped = m if region == "All regions" else m[m["region"].isna()] if region == CHAIN_WIDE_OPTION else m[m["region"].eq(region)]
     cur = scoped[scoped["week_start"].eq(week)]
     alerts_causal = causal_alerts_up_to(alerts_all, week)
     ff = alerts_causal[
         alerts_causal["as_of_week_start"].eq(pd.Timestamp(week).strftime("%Y-%m-%d"))
         & alerts_causal["store_id"].isin(scoped["store_id_resolved"].dropna().unique())
     ]
-
     week_end = pd.Timestamp(week) + pd.Timedelta(days=6)
-    st.sidebar.markdown("---")
-    ws = workflow_summary(db_path=active_db_path())
-    st.sidebar.caption(
-        f"**Window:** {pd.Timestamp(week):%d %b} – {week_end:%d %b %Y}\n\n"
-        f"**Scoped records (week):** {len(cur):,}\n\n"
-        f"**Workflow triaged:** {ws['total_workflow_items']}\n\n"
-        f"**Human annotations:** {ws['human_corrections']}"
-    )
-    if region != "All regions":
-        st.sidebar.caption("Note: records with unresolved stores are excluded from regional attribution; view them under 'All regions' → Needs Review.")
 
-    st.sidebar.markdown("---")
     active_name = str(st.session_state.get("vos_dataset_name", "Original competition dataset"))
     active_key = str(st.session_state.get("vos_dataset_key", "original"))
-    build_secs = st.session_state.get("vos_build_seconds")
-    build_line = f"\n\n**Build time:** {float(build_secs):.2f}s" if build_secs is not None else ""
-    st.sidebar.caption(f"**Active dataset:** {active_name}{build_line}")
     if active_key != "original" or active_art.resolve() != ART.resolve():
-        if st.sidebar.button("Reset to original dataset", key="sidebar_reset_original_btn"):
+        note, reset = st.columns([4, 1], vertical_alignment="center")
+        note.warning(f"You are looking at different data: **{active_name}**. Every page uses it until you go back.", icon=":material/swap_horiz:")
+        if reset.button("Reset to original dataset", key="sidebar_reset_original_btn", width="stretch"):
             _reset_to_original_dataset()
 
-    st.title(page)
-    st.caption(
-        f"Saffron Retail Group · {active_name} · Week of {pd.Timestamp(week):%d %b %Y} (through {week_end:%d %b %Y}) · {region}"
-    )
-    _render_dataset_manager()
+    # ---- Page title and one plain sentence about the page ----
+    if page != "Overview":
+        st.title(PAGE_LABELS[page], anchor=False)
+        filtering = (page == "Explore" and st.session_state.get("exp_view") == "Search feedback") or (
+            page == "Action centre" and st.session_state.get("act_view", "Incidents") != "Incidents")
+        if page in ("Data workspace", "Evaluation lab", "Weekly reports"):
+            scope_line = f"Week of {pd.Timestamp(week):%d %b} – {week_end:%d %b %Y}." if page == "Weekly reports" else ""
+        elif filtering:
+            scope_line = f"{region}. Choose how far back to search below."
+        else:
+            scope_line = f"{region}, {pd.Timestamp(week):%d %b} – {week_end:%d %b %Y}, {len(cur):,} messages."
+        st.caption(f"{PAGE_HELP[page]} {scope_line}".strip())
 
-    if page == "Executive overview":
-        page_executive(scoped, cur, ff, alerts_causal, week, region, tax)
-    elif page == "Emerging intelligence":
-        page_emerging(m, scoped, ff, alerts_causal, week, tax)
-    elif page == "Regional intelligence":
-        page_regional(m, scoped, cur, ff, week, region, tax)
-    elif page == "Store intelligence":
-        page_store(m, scoped, alerts_causal, week, tax)
-    elif page == "Department action centre":
-        page_action_centre(scoped, cur, week, tax)
-    elif page == "Needs Review":
-        page_needs_review(scoped, cur, week, tax)
-    elif page == "Feedback explorer":
-        page_explorer(scoped, cur, week, tax)
+    if page == "Overview":
+        page_home(scoped, cur, ff, week, region, tax)
+    elif page == "Action centre":
+        view = view_picker(["Incidents", "All complaints", "Needs review"], "act_view")
+        if view == "Incidents":
+            page_problems(cur, ff, tax)
+        elif view == "All complaints":
+            page_action_centre(scoped, cur, week, tax)
+        else:
+            page_needs_review(scoped, cur, week, tax)
+    elif page == "Emerging issues":
+        view = view_picker(["This week", "Store replay"], "em_view")
+        if view == "This week":
+            page_emerging(m, scoped, ff, alerts_causal, week, tax)
+        else:
+            render_store_replay(scoped, alerts_causal, week, region)
+    elif page == "Explore":
+        view = view_picker(["One store", "Search feedback"], "exp_view")
+        if view == "One store":
+            page_store(m, scoped, alerts_causal, week, tax)
+        else:
+            page_explorer(scoped, cur, week, tax)
+    elif page == "Weekly reports":
+        view = view_picker(["Brief", "Compare regions"], "rep_view")
+        if view == "Brief":
+            page_regional(m, scoped, cur, ff, week, region, tax)
+        else:
+            render_compare_regions(scoped, cur, ff, week, region)
+    elif page == "Data workspace":
+        page_workspace()
     else:
-        page_evaluation(total_rows=len(m))
+        page_lab(m, alerts_all, week, tax)
+
+    # ---- Footer: which data is loaded and what has been saved on this computer ----
+    ws = workflow_summary(db_path=active_db_path())
+    build_secs = st.session_state.get("vos_build_seconds")
+    build_line = f" Build time: {float(build_secs):.2f}s." if build_secs is not None else ""
+    st.divider()
+    st.caption(
+        f"Data: {active_name}.{build_line} Corrections saved on this computer: {ws['human_corrections']}. Nothing leaves this computer."
+    )
 
 
 if __name__ == "__main__":

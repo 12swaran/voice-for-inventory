@@ -10,7 +10,7 @@ Public entry points:
     vos_classifier.stores.StoreResolver
     vos_classifier.policy.apply_policy(df, taxonomy)
 """
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 def classify_feedback(feedback, data_dir=None, model_path=None, taxonomy=None):

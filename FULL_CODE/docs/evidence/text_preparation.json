@@ -1,0 +1,273 @@
+{
+  "protocol": "train weeks 1-10, score weeks 11-13 (n=734), plus three expanding-window folds; official labels only",
+  "labelled_call_transcripts": 667,
+  "baseline (full text)": {
+    "folds": {
+      "main: weeks 1-10 -> 11-13": 0.943,
+      "weeks 1-7 -> 8-9": 0.8939,
+      "weeks 1-9 -> 10-11": 0.915,
+      "weeks 1-11 -> 12-13": 0.9391
+    },
+    "main": {
+      "n": 734,
+      "issue_macro_f1": 0.921996,
+      "severity_weighted_f1": 0.948309,
+      "actionable_f1": 0.979689,
+      "classification_score": 0.942998,
+      "high_or_critical_recall": 0.919118,
+      "critical_recall": 0.818182,
+      "actionable_precision": 0.973872
+    },
+    "language": {
+      "en": {
+        "n": 344,
+        "classification_score": 0.9579
+      },
+      "hi": {
+        "n": 221,
+        "classification_score": 0.9599
+      },
+      "ta": {
+        "n": 79,
+        "classification_score": 0.8542
+      },
+      "mr": {
+        "n": 90,
+        "classification_score": 0.8869
+      }
+    },
+    "fold_mean": 0.9227
+  },
+  "options": {
+    "full + shorthand": {
+      "folds": {
+        "main: weeks 1-10 -> 11-13": 0.9405,
+        "weeks 1-7 -> 8-9": 0.8941,
+        "weeks 1-9 -> 10-11": 0.9156,
+        "weeks 1-11 -> 12-13": 0.94
+      },
+      "main": {
+        "n": 734,
+        "issue_macro_f1": 0.917836,
+        "severity_weighted_f1": 0.946836,
+        "actionable_f1": 0.979689,
+        "classification_score": 0.94055,
+        "high_or_critical_recall": 0.904412,
+        "critical_recall": 0.818182,
+        "actionable_precision": 0.973872
+      },
+      "language": {
+        "en": {
+          "n": 344,
+          "classification_score": 0.9541
+        },
+        "hi": {
+          "n": 221,
+          "classification_score": 0.9589
+        },
+        "ta": {
+          "n": 79,
+          "classification_score": 0.8508
+        },
+        "mr": {
+          "n": 90,
+          "classification_score": 0.8869
+        }
+      },
+      "fold_mean": 0.9225,
+      "gate": {
+        "checks": {
+          "classification >= baseline (weeks 11-13)": false,
+          "four-fold mean >= baseline": false,
+          "no language drops by more than 0.01": true,
+          "high/critical recall >= baseline": false
+        },
+        "passed": false
+      }
+    },
+    "customer_only": {
+      "folds": {
+        "main: weeks 1-10 -> 11-13": 0.9502,
+        "weeks 1-7 -> 8-9": 0.9079,
+        "weeks 1-9 -> 10-11": 0.9341,
+        "weeks 1-11 -> 12-13": 0.9557
+      },
+      "main": {
+        "n": 734,
+        "issue_macro_f1": 0.930634,
+        "severity_weighted_f1": 0.955115,
+        "actionable_f1": 0.984394,
+        "classification_score": 0.950194,
+        "high_or_critical_recall": 0.926471,
+        "critical_recall": 0.909091,
+        "actionable_precision": 0.983213
+      },
+      "language": {
+        "en": {
+          "n": 344,
+          "classification_score": 0.9602
+        },
+        "hi": {
+          "n": 221,
+          "classification_score": 0.9654
+        },
+        "ta": {
+          "n": 79,
+          "classification_score": 0.8572
+        },
+        "mr": {
+          "n": 90,
+          "classification_score": 0.9206
+        }
+      },
+      "fold_mean": 0.937,
+      "gate": {
+        "checks": {
+          "classification >= baseline (weeks 11-13)": true,
+          "four-fold mean >= baseline": true,
+          "no language drops by more than 0.01": true,
+          "high/critical recall >= baseline": true
+        },
+        "passed": true
+      }
+    },
+    "customer_only + shorthand": {
+      "folds": {
+        "main: weeks 1-10 -> 11-13": 0.9514,
+        "weeks 1-7 -> 8-9": 0.908,
+        "weeks 1-9 -> 10-11": 0.9314,
+        "weeks 1-11 -> 12-13": 0.9554
+      },
+      "main": {
+        "n": 734,
+        "issue_macro_f1": 0.93308,
+        "severity_weighted_f1": 0.955115,
+        "actionable_f1": 0.984394,
+        "classification_score": 0.951417,
+        "high_or_critical_recall": 0.926471,
+        "critical_recall": 0.909091,
+        "actionable_precision": 0.983213
+      },
+      "language": {
+        "en": {
+          "n": 344,
+          "classification_score": 0.9626
+        },
+        "hi": {
+          "n": 221,
+          "classification_score": 0.9654
+        },
+        "ta": {
+          "n": 79,
+          "classification_score": 0.8572
+        },
+        "mr": {
+          "n": 90,
+          "classification_score": 0.9187
+        }
+      },
+      "fold_mean": 0.9365,
+      "gate": {
+        "checks": {
+          "classification >= baseline (weeks 11-13)": true,
+          "four-fold mean >= baseline": true,
+          "no language drops by more than 0.01": true,
+          "high/critical recall >= baseline": true
+        },
+        "passed": true
+      }
+    },
+    "customer_double": {
+      "folds": {
+        "main: weeks 1-10 -> 11-13": 0.9463,
+        "weeks 1-7 -> 8-9": 0.9053,
+        "weeks 1-9 -> 10-11": 0.929,
+        "weeks 1-11 -> 12-13": 0.9471
+      },
+      "main": {
+        "n": 734,
+        "issue_macro_f1": 0.92612,
+        "severity_weighted_f1": 0.950968,
+        "actionable_f1": 0.982079,
+        "classification_score": 0.946322,
+        "high_or_critical_recall": 0.919118,
+        "critical_recall": 0.818182,
+        "actionable_precision": 0.976247
+      },
+      "language": {
+        "en": {
+          "n": 344,
+          "classification_score": 0.9573
+        },
+        "hi": {
+          "n": 221,
+          "classification_score": 0.9611
+        },
+        "ta": {
+          "n": 79,
+          "classification_score": 0.8538
+        },
+        "mr": {
+          "n": 90,
+          "classification_score": 0.9028
+        }
+      },
+      "fold_mean": 0.9319,
+      "gate": {
+        "checks": {
+          "classification >= baseline (weeks 11-13)": true,
+          "four-fold mean >= baseline": true,
+          "no language drops by more than 0.01": true,
+          "high/critical recall >= baseline": true
+        },
+        "passed": true
+      }
+    },
+    "customer_double + shorthand": {
+      "folds": {
+        "main: weeks 1-10 -> 11-13": 0.9464,
+        "weeks 1-7 -> 8-9": 0.9066,
+        "weeks 1-9 -> 10-11": 0.931,
+        "weeks 1-11 -> 12-13": 0.9481
+      },
+      "main": {
+        "n": 734,
+        "issue_macro_f1": 0.925531,
+        "severity_weighted_f1": 0.952364,
+        "actionable_f1": 0.982079,
+        "classification_score": 0.946377,
+        "high_or_critical_recall": 0.926471,
+        "critical_recall": 0.818182,
+        "actionable_precision": 0.976247
+      },
+      "language": {
+        "en": {
+          "n": 344,
+          "classification_score": 0.9604
+        },
+        "hi": {
+          "n": 221,
+          "classification_score": 0.9611
+        },
+        "ta": {
+          "n": 79,
+          "classification_score": 0.8463
+        },
+        "mr": {
+          "n": 90,
+          "classification_score": 0.8992
+        }
+      },
+      "fold_mean": 0.933,
+      "gate": {
+        "checks": {
+          "classification >= baseline (weeks 11-13)": true,
+          "four-fold mean >= baseline": true,
+          "no language drops by more than 0.01": true,
+          "high/critical recall >= baseline": true
+        },
+        "passed": true
+      }
+    }
+  }
+}

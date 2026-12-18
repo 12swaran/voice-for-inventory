@@ -1,0 +1,2 @@
+# Keep bytes identical on every system: hashes in docs/FROZEN_HASHES.json and the pickled model depend on it.
+* -text

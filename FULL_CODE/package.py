@@ -20,7 +20,6 @@ EXCLUDED_PARTS = {
     '.pytest_cache',
     '.mypy_cache',
     '.ruff_cache',
-    'experiments',
     'components',
     'local_state',
     '.git',
@@ -36,6 +35,7 @@ EXCLUDED_PARTS = {
 EXCLUDED_NAMES = {
     'feedback_enriched.csv',
     'predictions_detailed.csv',
+    'incidents.csv',
     'PACKAGE_MANIFEST.json',
     '.DS_Store',
     'Thumbs.db',
@@ -46,6 +46,7 @@ EXCLUDED_NAMES = {
     'emerging_incidents_train.csv',
     'store_master.csv',
     'issue_taxonomy.csv',
+    'taxonomy.csv',  # build-time copy of issue_taxonomy.csv in artifacts/
     'week_calendar.csv',
 }
 EXCLUDED_SUFFIXES = {

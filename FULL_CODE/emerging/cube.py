@@ -5,6 +5,7 @@ Shapes: S stores (ordered by store_name, a meaningful attribute that survives id
 
   C[s,i,w]   evidence-eligible complaints of issue i at store s in week w (the cells we can cite)
   A, H, K    ... of which actionable / severity high-or-critical / critical
+  CUST       distinct customer channels in the cell (every channel except staff notes); STAFF = number of staff notes
   NCH        distinct channels in the cell, DAYS distinct calendar days (a crude duplicate-report guard)
   V[s,w]     ALL evidence-eligible feedback at the store that week (issues + non-issues) = exposure
   CH[i,w]    chain-wide predicted count of issue i over ALL rows (with or without a known store)
@@ -19,6 +20,8 @@ import numpy as np
 import pandas as pd
 
 from .data import operational_issue_ids
+
+STAFF_CHANNEL = "staff_shift_note"
 
 
 @dataclass
@@ -38,6 +41,8 @@ class Cube:
     DAYS: np.ndarray
     V: np.ndarray
     CH: np.ndarray
+    CUST: np.ndarray
+    STAFF: np.ndarray
     ev: pd.DataFrame = field(repr=False)
     count_mode: str = "all"
 
@@ -98,6 +103,12 @@ def build_cube(master: pd.DataFrame, refs: dict, n_weeks: int, count_mode: str =
     np.add.at(K, (s_, i_, w_), (op["severity"] == "critical").to_numpy().astype(float))
     NCH = np.zeros((S, I, W))
     DAYS = np.zeros((S, I, W))
+    CUST = np.zeros((S, I, W))
+    STAFF = np.zeros((S, I, W))
+    staff = (op["channel"] == STAFF_CHANNEL).to_numpy()
+    np.add.at(STAFF, (s_[staff], i_[staff], w_[staff]), 1)
+    cust = op[~staff].drop_duplicates(["s", "i", "w", "channel"])
+    np.add.at(CUST, (cust["s"].to_numpy(), cust["i"].to_numpy(), cust["w"].to_numpy()), 1)
     if len(op):
         g = op.assign(day=op["created_at"].dt.normalize()).groupby(["s", "i", "w"])
         nch = g["channel"].nunique()
@@ -109,4 +120,4 @@ def build_cube(master: pd.DataFrame, refs: dict, n_weeks: int, count_mode: str =
     ev = op[["s", "i", "w", "feedback_id", "issue_margin", "channel", "severity", "actionable", "created_at"]].reset_index(drop=True)
     return Cube(stores=stores, store_names=sm["store_name"].tolist(), regions=sm["region"].to_numpy(),
                 footfall=sm["avg_weekly_footfall"].to_numpy(float), formats=sm["format"].tolist(), issues=issues,
-                week_starts=week_starts, C=C, A=A, H=H, K=K, NCH=NCH, DAYS=DAYS, V=V, CH=CH, ev=ev, count_mode=count_mode)
+                week_starts=week_starts, C=C, A=A, H=H, K=K, NCH=NCH, DAYS=DAYS, V=V, CH=CH, CUST=CUST, STAFF=STAFF, ev=ev, count_mode=count_mode)

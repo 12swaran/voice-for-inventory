@@ -1,0 +1,14 @@
+# Read automatically because it sits beside app.py.
+[browser]
+gatherUsageStats = false        # no network calls
+
+[server]
+address = "localhost"           # only this computer can open the site; also stops the public-IP lookup at start
+
+[theme]
+base = "light"                  # the page styles are light; without this, tables turn dark on computers in dark mode
+primaryColor = "#006f66"
+
+backgroundColor = "#f8f8f3"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#102f32"

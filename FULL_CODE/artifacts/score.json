@@ -15,8 +15,8 @@
   },
   "scored_weeks": "2026-03-30..2026-06-22",
   "n_flags_total": 12,
-  "n_flags": 5,
-  "n_flags_valid": 5,
+  "n_flags": 4,
+  "n_flags_valid": 4,
   "n_flags_rejected": 0,
   "rejection_reasons": {
     "too_few_ids": 0,
@@ -26,11 +26,11 @@
     "other_issue_type_in_your_predictions": 0
   },
   "flags_unknown_store": 0,
-  "avg_flags_per_week": 0.3846,
+  "avg_flags_per_week": 0.3077,
   "flood_factor": 1.0,
   "lead_score_raw": 0.5,
   "lead_score": 0.5,
-  "flag_precision": 0.4,
+  "flag_precision": 0.5,
   "incidents": [
     {
       "incident_id": "EX-1",

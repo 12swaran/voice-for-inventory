@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui;color:#102f32}
+main{padding:20px 24px;background:#f8f8f3;border-radius:18px}
+header,footer,.value{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}strong{letter-spacing:-.02em;font-size:16px;color:#006f66}
+button,select{font:inherit;font-weight:600;cursor:pointer;border:1px solid #b8cfc6;background:white;color:#102f32;border-radius:8px;padding:7px 11px;max-width:100%}
+button:hover,select:hover{border-color:#83efda}button:disabled{opacity:.48;cursor:default}
+#play{background:#006f66;color:white;min-width:97px}#date{font-weight:650;font-size:18px}
+.value{margin:10px 0 4px}b{font-size:32px;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+small,#detail{color:#52696b;font-size:13px}
+#bars{position:relative;display:flex;height:88px;gap:4px;border-bottom:1px solid #b8cfc6}
+#bars button{flex:1;position:relative;min-width:0;background:transparent;border:0;padding:0}
+i{position:absolute;bottom:0;left:4%;width:92%;background:#499f9f;border-radius:4px 4px 0 0;transition:opacity .35s,background .3s}
+#bars:after{content:"";position:absolute;bottom:-4px;height:3px;border-radius:2px;background:#006f66;left:0;width:var(--progress);transition:width .5s ease}
+[aria-current=true] i{background:#006f66;box-shadow:0 0 18px #54efcc44}
+.future i{opacity:.26}.flag i{background:#e77653}.flag i:before{content:'';position:absolute;top:-10px;left:calc(50% - 3px);width:6px;height:6px;background:#e77653;border-radius:50%}
+#bars button:hover i{background:#102f32}footer{margin:12px 0}input{accent-color:#006f66;flex:1;min-width:70px}
+#note{border-top:1px solid #d9e0db;padding-top:10px} .hot{color:#a3351d}
+@media(max-width:550px){main{padding:14px}.value,footer{gap:6px}#bars{gap:2px}#detail{width:100%}}
+@media(prefers-reduced-motion:reduce){i,#bars:after{transition:none}}
+</style>
+<main>
+<header><strong>Escalation rate</strong><select aria-label="Replay region or flagged store" id="scope"></select></header>
+<div class="value"><span id="date"></span><b id="rate"></b><span id="delta"></span><span id="detail"></span></div>
+<small>Actionable high or critical entries as a share of all feedback · <span class="hot">Orange marks detector alerts</span></small>
+<div id="bars"></div>
+<footer><button id="play">▶ Replay</button><input type="range" min="0" aria-label="Replay week" id="seek"><button id="jump">Next alert ↗</button></footer>
+<div id="note"></div><small>Playback only · Dashboard filters stay fixed.</small>
+</main>
+<script>
+const tracks=__TRACKS__, $=id=>document.getElementById(id);
+let points,index,timer;
+tracks.forEach(t=>$('scope').add(new Option(t.name)));
+const percent=p=>p && p[1] ? 100*p[2]/p[1] : null;
+function stop(){clearInterval(timer);timer=null;$('play').textContent=index===points.length-1?'▶ Replay':'▶ Play'}
+function show(n){
+ index=n;
+ const [date,total,count,flags]=points[n],v=percent(points[n]),prev=percent(points[n-1]);
+ $('date').textContent=date;
+ $('rate').textContent=v===null?'No feedback':v.toFixed(1)+'%';
+ $('detail').textContent=count+' of '+total+' entries qualify for escalation';
+ const diff=v-prev;
+ $('delta').textContent=v===null||prev===null?'':(diff>0?'+':'')+diff.toFixed(1)+' pp vs prior week';
+ $('seek').value=n;
+ $('bars').style.setProperty('--progress',100*(n+1)/points.length+'%');
+ [...$('bars').children].forEach((el,j)=>{el.classList.toggle('future',j>n);el.setAttribute('aria-current',j===n)});
+ $('note').className=flags.length?'hot':'';
+ $('note').textContent=flags.length?flags.join('  •  '):'No detector alert this week. '+(count?'Urgent complaints are listed under What to fix.':'');
+ if(n===points.length-1)stop();
+}
+function init(){
+ points=tracks[$('scope').selectedIndex].points;
+ $('seek').max=points.length-1;
+ const peak=Math.max(1,...points.map(p=>percent(p)||0));
+ $('bars').replaceChildren(...points.map((p,n)=>{
+ const btn=document.createElement('button'),bar=document.createElement('i');
+ btn.title=p[0]+' · '+(p[1]?percent(p).toFixed(1)+'%':'no feedback')+' · '+p[3].length+' alerts';
+ btn.setAttribute('aria-label',btn.title);
+ if(p[3].length)btn.className='flag';
+ bar.style.height=p[1]?Math.max(3,76*percent(p)/peak)+'px':'0';
+ btn.append(bar);btn.onclick=()=>{show(n);stop()};return btn;
+ }));
+ $('jump').disabled=!points.some(p=>p[3].length);
+ $('play').disabled=points.length<2;
+ show(points.length-1);
+}
+$('scope').onchange=init;
+$('seek').oninput=e=>{show(+e.target.value);stop()};
+$('jump').onclick=()=>{let n=index;do{n=(n+1)%points.length}while(!points[n][3].length);show(n);stop()};
+$('play').onclick=()=>{
+ if(timer)return stop();
+ if(index===points.length-1)show(0);
+ $('play').textContent='Ⅱ Pause';
+ timer=setInterval(()=>{show(index+1);if(points[index][3].length)stop()},850);
+};
+init();
+if(window.frameElement){
+ new ResizeObserver(()=>{
+  if(window.frameElement && document.body.offsetHeight) window.frameElement.style.height=document.body.offsetHeight+'px'
+ }).observe(document.body)
+}
+</script></html>

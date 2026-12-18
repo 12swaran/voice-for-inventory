@@ -1,0 +1,51 @@
+{
+ "tag": "shift11_unseen",
+ "shift_weeks": 11,
+ "weeks": [
+  15,
+  16,
+  17,
+  18,
+  19,
+  20
+ ],
+ "flags_original": 0,
+ "flags_disguised": 5,
+ "weeks_mismatched": 0,
+ "mismatches": [],
+ "identical": null,
+ "planted_incident": {
+  "store_original": "ST-L4ISR",
+  "store_name": "Saffron Market Dwarka",
+  "issue": "IT10",
+  "onset_week_index": 17,
+  "weekly_counts": [
+   2,
+   4,
+   7,
+   20
+  ]
+ },
+ "planted_flagged_weeks": [
+  {
+   "week_index": 19,
+   "evidence": "PLANT-2-0;PLANT-2-6;PLANT-2-4;PLANT-2-1;PLANT-2-5;PLANT-2-3;PLANT-2-2;FB-K6FOWG89"
+  },
+  {
+   "week_index": 20,
+   "evidence": "PLANT-3-16;PLANT-3-19;FB-Y98AR2O0;PLANT-3-10;PLANT-3-3;PLANT-3-1;PLANT-3-2;PLANT-3-8;PLANT-3-12;PLANT-3-14"
+  }
+ ],
+ "planted_first_flag_week": 19,
+ "per_week_runtime_s": {
+  "max": 57.0,
+  "mean": 36.1
+ },
+ "wall_s": 76.9,
+ "workers": 3,
+ "stdout_samples": [
+  "as-of 2026-09-21: 1 flag(s) from 22150 rows in 15.0s (classify 12.1s), peak RAM 480 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\disguised_shift11_unseen\\flags\\w15.csv",
+  "as-of 2026-09-28: 0 flag(s) from 23728 rows in 15.2s (classify 13.3s), peak RAM 502 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\disguised_shift11_unseen\\flags\\w16.csv",
+  "as-of 2026-10-05: 0 flag(s) from 25280 rows in 17.0s (classify 15.2s), peak RAM 522 MB -> C:\\Users\\SRISHANTH\\R5_work\\r5_classifier\\work\\detector\\disguised_shift11_unseen\\flags\\w17.csv"
+ ]
+}

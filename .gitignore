@@ -34,6 +34,8 @@ FULL_CODE/docs/PACKAGE_MANIFEST.json
 # Large generated analytical tables containing full feedback text/IDs
 FULL_CODE/artifacts/feedback_enriched.csv
 FULL_CODE/artifacts/predictions_detailed.csv
+FULL_CODE/artifacts/incidents.csv
+FULL_CODE/artifacts/taxonomy.csv
 
 /PROJECT_STATUS.md
 

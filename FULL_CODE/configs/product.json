@@ -1,0 +1,27 @@
+{
+  "escalation": {
+    "severities": [
+      "high",
+      "critical"
+    ],
+    "require_actionable": true,
+    "suggested_cadence": {
+      "critical": "Immediate same-day escalation",
+      "high": "Priority 24h owner review",
+      "medium": "48h operational follow-up",
+      "low": "Weekly operational cadence"
+    }
+  },
+  "trend": {
+    "flat_band_pp": 0.5
+  },
+  "incidents": {
+    "window_days": 7,
+    "min_text_similarity": 0.0
+  },
+  "brief": {
+    "top_issues": 5,
+    "quotes_per_issue": 2,
+    "max_page1_escalations": 5
+  }
+}
