@@ -1,5 +1,6 @@
 """Emailing each team its problems (api/team_mail.py). Nothing here sends an email: the browser does that with EmailJS."""
 import base64
+import json
 import re
 import subprocess
 import zlib
@@ -102,8 +103,13 @@ def test_sent_emails_are_remembered(client, tmp_path):
 
 
 def test_private_settings_and_contacts_are_never_committed():
-    for path in ("FULL_CODE/.env", "FULL_CODE/local_state/contacts.json", "FULL_CODE/local_state/email_log.json"):
-        assert subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0, path
+    paths = ("FULL_CODE/.env", "FULL_CODE/local_state/contacts.json", "FULL_CODE/local_state/email_log.json")
+    if (ROOT / ".git").exists():
+        for path in paths:
+            assert subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0, path
+    else:
+        manifest = json.loads((ROOT / "FULL_CODE/docs/PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
+        assert set(paths).isdisjoint(manifest)
     built = " ".join(p.read_text(encoding="utf-8", errors="ignore") for p in (ROOT / "FULL_CODE/web/dist").rglob("*.js"))
     private = [team_mail.setting(name) for name in team_mail.EMAILJS_SETTINGS.values()]     # this computer's own IDs, if set
     for value in ["EMAILJS_PUBLIC_KEY", *filter(None, private)]:

@@ -1,21 +1,26 @@
 import { useState } from "react"
 import { Link } from "react-router"
-import { BarChart3, ChevronDown, Download, Eye, FileArchive, FileText, Mail, MessageCircle, TriangleAlert } from "lucide-react"
+import { BarChart3, ChevronDown, Download, Eye, FileArchive, FileText, Ghost, Mail, MessageCircle, ScanSearch, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TrendChart, UrgencyBars, WeekBars } from "@/components/charts"
-import { Change, Empty, ErrorNote, Loading, PageHeader, Section, Stat, UrgencyBadge, plural, when } from "@/components/shared"
-import { useView, ViewTabs } from "@/components/views"
+import { plural, when } from "@/lib/format"
+import { Change, Empty, ErrorNote, Loading, PageHeader, Rank, Section, Stat, UrgencyBadge } from "@/components/shared"
+import { useView } from "@/hooks/use-view"
+import { ViewTabs } from "@/components/views"
+import { GhostDemo, GhostPanel } from "@/components/ghost"
 import { EmailTeams } from "@/components/team-email"
 import { Dispatch } from "@/components/dispatch"
 import { href, type Option, type Problem, type WeekPoint } from "@/lib/api"
 import { useScope, useScoped } from "@/lib/scope"
 
 type Metric = { label: string; help: string; value: number; change: number | null }
+type Action = Problem & { where: string; follow_up: string; verification: string; previous: number | null }
 type ReportAnswer = {
+  week: string; actions: Action[]
   scope: string; scope_label: string; choices: Option[]; summary: string
   first: (Problem & { history: WeekPoint[]; incidents: number }) | null
   ranked: Problem[]; all_problems: Problem[]; urgent: number
@@ -32,6 +37,7 @@ type CompareAnswer = {
 
 const VIEWS = [
   { value: "brief", label: "This week's report", icon: FileText },
+  { value: "ghost", label: "Ghost Manager", icon: Ghost },
   { value: "compare", label: "Compare regions", icon: BarChart3 },
   { value: "email", label: "Email the teams", icon: Mail },
   { value: "whatsapp", label: "Send on WhatsApp", icon: MessageCircle },
@@ -46,6 +52,20 @@ function Metrics({ items }: { items: Metric[] }) {
       ))}
     </div>
   )
+}
+
+function downloadPlan(d: ReportAnswer, week: string) {
+  const lines = [`Ghost Manager · ${d.scope_label} · Week of ${week}`, "Suggested actions", ""]
+  d.actions.forEach((p, i) => {
+    lines.push(`${i+1}. ${p.problem} · ${p.team} · ${p.urgency}`, p.step, p.where,
+      `${plural(p.complaints, "mention")} · ${p.change}`, p.follow_up,
+      `Check the result · ${p.verification}`, `Evidence · ${p.quote?.id}`, "")
+  })
+  const a = document.createElement("a")
+  a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }))
+  a.download = `actions-${week}-${d.scope}.txt`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 function Brief() {
@@ -68,49 +88,51 @@ function Brief() {
         <p className="text-sm text-muted-foreground">{d.scope_label}: {d.summary}</p>
       </div>
 
-      {d.first ? (
-        <Card className="py-0">
-          <CardContent className="grid gap-6 px-5 py-6 md:grid-cols-[1.3fr_1fr] sm:px-7">
-            <div className="space-y-3">
-              <p className="text-sm font-medium text-muted-foreground">First priority</p>
-              <h2 className="text-2xl font-bold leading-tight">{d.first.problem}</h2>
-              <div className="flex flex-wrap items-center gap-2"><UrgencyBadge severity={d.first.severity} />
-                <span className="num text-sm">{plural(d.first.complaints, "mention")}{d.first.incidents ? ` · ${plural(d.first.incidents, "possible incident")}` : ""} · {d.first.stores ? plural(d.first.stores, "store") : "store unknown"}</span></div>
-              <div className="rounded-lg bg-accent px-4 py-3">
-                <p className="text-sm font-semibold text-accent-foreground">{d.first.team}</p>
-                <p className="text-sm">{d.first.step}</p>
-              </div>
+      {d.actions.length && d.first ? (
+        <Card className="gap-0 overflow-hidden py-0">
+          <CardContent className="px-5 py-5 sm:px-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-primary"><ScanSearch className="size-5" />Ghost Manager · Suggested actions</div>
+              <Button size="sm" variant="outline" onClick={() => downloadPlan(d, d.week)}><Download />Save action list</Button>
             </div>
-            <div><p className="mb-2 text-xs font-medium text-muted-foreground">Mentions by week</p><WeekBars points={d.first.history} /></div>
+            <div className="mt-5 grid items-center gap-5 md:grid-cols-[1.3fr_1fr]">
+              <div className="space-y-2">
+                <h2 className="text-2xl font-bold leading-tight">{d.first.problem}</h2>
+                <p className="text-sm text-muted-foreground">{plural(d.first.complaints, "mention")} · {plural(d.first.incidents, "possible incident")} · {d.first.stores ? plural(d.first.stores, "store") : "no store named"}</p>
+                <p className="font-medium">{d.actions[0].where}</p>
+              </div>
+              <div><p className="mb-2 text-xs font-medium text-muted-foreground">Mentions by week</p><WeekBars points={d.first.history} /></div>
+            </div>
+            <div className="mt-5 divide-y border-t" key={d.week + d.scope}>
+              {d.actions.map((p, i) => (
+                <Collapsible key={p.problem_id} defaultOpen={i === 0} className="group/p">
+                  <CollapsibleTrigger className="flex w-full items-start gap-3 py-4 text-left">
+                    <Rank n={i + 1} />
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                        {p.team}<UrgencyBadge severity={p.severity} />
+                        {p.warnings > 0 && <span className="text-xs text-amber-800">{plural(p.warnings,"warning")}</span>}
+                      </span>
+                      <span className="block font-medium">{p.step}</span>
+                      <span className="block text-sm text-muted-foreground">{i > 0 && p.problem + " · "}{plural(p.complaints,"mention")} · {p.change}</span>
+                    </span>
+                    <ChevronDown className="mt-1 size-4 text-muted-foreground transition-transform group-data-[open]/p:rotate-180" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="panel-height">
+                    <div className="space-y-2 pb-4 text-sm sm:pl-11">
+                      {i > 0 && <p className="font-medium">{p.where}</p>}
+                      <p>{p.follow_up}</p>
+                      <p className="rounded-lg bg-accent px-3 py-2"><b>Check the result</b> · {p.verification}</p>
+                      {p.quote && <blockquote className="border-l-2 border-primary/40 pl-3 text-foreground/80">“{p.quote.text}”<footer className="mt-1 text-xs text-muted-foreground">{p.quote.store} · {when(p.quote.when, false)} · {p.quote.id}</footer></blockquote>}
+                      {p.stores > 0 && <p className="text-muted-foreground">{plural(p.stores, "store")} · {p.store_names}</p>}
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              ))}
+            </div>
           </CardContent>
         </Card>
       ) : <Empty title="No problems to report in this selection" />}
-
-      {d.ranked.length > 0 && (
-        <Section title="Top problems this week" description="Click a problem to read what a customer wrote.">
-          <div className="divide-y">
-            {d.ranked.map((p) => (
-              <Collapsible key={p.problem_id} className="group/p">
-                <CollapsibleTrigger className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 py-3 text-left">
-                  <span className="num w-6 text-sm font-bold text-muted-foreground">{String(p.rank).padStart(2, "0")}</span>
-                  <span className="min-w-0 flex-1 basis-52"><span className="block font-semibold">{p.problem}</span><span className="text-sm text-muted-foreground">{p.team}</span></span>
-                  <UrgencyBadge severity={p.severity} />
-                  <span className="num w-28 text-right text-sm">{plural(p.complaints, "mention")}</span>
-                  <Change text={p.change} direction={p.direction} />
-                  <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[open]/p:rotate-180" />
-                </CollapsibleTrigger>
-                <CollapsibleContent className="panel-height">
-                  <div className="space-y-2 pb-4 pl-10 text-sm">
-                    <p><b>{p.team}:</b> {p.step}</p>
-                    {p.quote && <blockquote className="border-l-2 border-primary/40 pl-3 text-foreground/80">“{p.quote.text}”<footer className="mt-1 text-xs text-muted-foreground">{p.quote.store} · {when(p.quote.when, false)} · {p.quote.id}</footer></blockquote>}
-                    <p className="text-muted-foreground">{p.stores ? `${plural(p.stores, "store")}: ${p.store_names}` : "No store identified"}</p>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            ))}
-          </div>
-        </Section>
-      )}
 
       <Section title="Download this week's report" description="A one-page report for managers, and a list of every case behind it.">
         <div className="flex flex-wrap gap-2">
@@ -200,12 +222,19 @@ function Compare() {
 
 export default function ReportsPage() {
   const [view, setView] = useView(VIEWS)
-  const { weekLabel } = useScope()
+  const { weekLabel, region } = useScope()
   return (
     <>
       <PageHeader title="Reports" description={`A one-page summary for each region, ready to download and share. Week of ${weekLabel}.`} />
       <ViewTabs views={VIEWS} value={view} onChange={setView} />
-      {view === "brief" ? <Brief /> : view === "compare" ? <Compare /> : view === "email" ? <EmailTeams /> : <Dispatch />}
+      {view === "brief" ? <Brief key={region} /> : view === "ghost" ? (
+        <>
+          <Section title="Warning investigations" description={`${region} · ${weekLabel}`}>
+            <GhostPanel />
+          </Section>
+          <GhostDemo />
+        </>
+      ) : view === "compare" ? <Compare /> : view === "email" ? <EmailTeams /> : <Dispatch />}
     </>
   )
 }

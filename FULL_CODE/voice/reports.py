@@ -10,7 +10,6 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from settings import load_settings
@@ -48,7 +47,7 @@ _UNICODE_MAP = {
     '😊': '[smile]', '😍': '[love]', '😐': '[neutral]', '😒': '[unamused]', '😞': '[sad]',
     '😠': '[angry]', '😡': '[angry]', '😢': '[cry]', '😤': '[frustrated]', '😱': '[shock]',
     '😳': '[flushed]', '🙄': '[eyeroll]', '🙏': '[please]', '🛒': '[cart]', '🤔': '[think]',
-    '🤢': '[sick]', '🤬': '[furious]', '❤': '[heart]',
+    '🤢': '[sick]', '🤬': '[furious]',
 }
 
 
@@ -211,7 +210,6 @@ class _PdfDoc:
         objs.append(f'<< /Title ({_pdf_escape(self.title)}) /Producer (VoiceOfStore-NativePDF) >>'.encode('latin-1', 'replace'))
 
         for k, ops in enumerate(pages):
-            page_id = 6 + 2 * k
             cont_id = 7 + 2 * k
             stream_bytes = '\n'.join(ops).encode('latin-1', 'replace')
             comp = zlib.compress(stream_bytes, level=6)
@@ -649,7 +647,7 @@ def render_brief_html(brief: dict[str, Any]) -> str:
         parts.append("<p>No routable complaints in this brief this week.</p>")
     for c in brief['top_concerns']:
         d = trend_direction(c['trend_pp'])
-        trend = (f"<b class='tr-none' data-trend='none'>n/a (no prior week)</b>" if d == 'none' else
+        trend = ("<b class='tr-none' data-trend='none'>n/a (no prior week)</b>" if d == 'none' else
                  f"<b class='tr-{d}' data-trend='{d}'><span role='img' aria-label='{TREND_WORDS[d]}'>{TREND_ARROWS[d]}</span> {c['trend_pp']:+.1f} pp vs last week</b>")
         rate_c = f"{c['rate_pct']:.1f}%" if c['rate_pct'] is not None else 'N/A'
         sev_cls = f"badge-{c['severity']}" if c['severity'] in {'critical', 'high', 'medium', 'low'} else 'badge'

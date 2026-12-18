@@ -10,7 +10,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from _common import DATA, RESULTS, WORK, dump, master_and_cube
+from _common import RESULTS, WORK, dump, master_and_cube
 from vos_classifier.stores import StoreResolver
 
 refs, fb, pred, m, cube = master_and_cube()

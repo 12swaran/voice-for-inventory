@@ -3,11 +3,15 @@ import { ChevronDown, ChevronLeft, ChevronRight, Download, Languages, ListChecks
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { FilterBar, useFilters } from "@/components/filters"
-import { GhostPanel } from "@/components/ghost"
-import { MessageList, type MessagesAnswer } from "@/components/message-list"
-import { Empty, ErrorNote, Loading, PageHeader, Section, Stat, UrgencyBadge, plural, when } from "@/components/shared"
-import { useView, ViewTabs } from "@/components/views"
+import { useFilters } from "@/hooks/use-filters"
+import { FilterBar } from "@/components/filters"
+import { UrgencyBars } from "@/components/charts"
+import { type MessagesAnswer } from "@/hooks/use-messages"
+import { MessageList } from "@/components/message-list"
+import { plural, when } from "@/lib/format"
+import { Empty, ErrorNote, Loading, PageHeader, Rank, Section, Stat, UrgencyBadge } from "@/components/shared"
+import { useView } from "@/hooks/use-view"
+import { ViewTabs } from "@/components/views"
 import { downloadText, type Severity, type Warning } from "@/lib/api"
 import { useScope, useScoped } from "@/lib/scope"
 
@@ -47,10 +51,10 @@ function GroupRow({ g }: { g: Group }) {
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="group/row border-b last:border-b-0">
       <CollapsibleTrigger className="flex w-full flex-wrap items-start gap-x-4 gap-y-2 py-3.5 text-left">
-        <span className="num grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground">{g.rank}</span>
+        <Rank n={g.rank} />
         <div className="min-w-0 flex-1 basis-60 space-y-0.5">
           <p className="font-semibold leading-snug">{g.problem}</p>
-          <p className="text-sm text-muted-foreground">{g.store ?? "Store not named"} · <span className="font-medium text-foreground/75">{g.team}:</span> {g.step}</p>
+          <p className="text-sm text-muted-foreground">{g.store ?? "No store named"} · <span className="font-medium text-foreground/75">{g.team}:</span> {g.step}</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex flex-col items-end gap-1">
@@ -82,15 +86,20 @@ function Grouped() {
   const p = Math.min(page, pages)
   const shown = d.items.slice((p - 1) * per, p * per)
   const teams = [{ value: "", label: "Every team" }, ...d.teams.map((t) => ({ value: t, label: t }))]
+  const byTeam = teamLoad(d.items)
   return (
     <>
       <WarningCallout warnings={d.warnings} />
-      <GhostPanel openFirst={false} />
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Problems to fix" value={d.counts.problems} note="Several messages about one problem at one store count once." />
-        <Stat label="Fix today" value={d.counts.fix_today} tone="urgent" note="Someone could get hurt or sick." />
-        <Stat label="Need a manager" value={d.counts.need_manager} tone="soon" note="Clear and serious, so a manager should step in." />
+        <Stat label="Problems to fix" value={d.counts.problems} note="One problem at one store counts once, however many messages it has." />
+        <Stat label="Problems to fix today" value={d.counts.fix_today} tone="urgent" note="Someone could get hurt or sick. Counted per store, so it can be lower than the number of urgent messages." />
+        <Stat label="Problems that need a manager" value={d.counts.need_manager} tone="soon" note="Clear and serious, so a manager should step in." />
       </div>
+      {byTeam.length > 0 && (
+        <Section title="Work for each team" description="Messages behind these problems, by the team that fixes them and how urgent they are.">
+          <UrgencyBars data={byTeam} category="team" />
+        </Section>
+      )}
       <Section title="Most urgent first" description="Each row is one problem at one store. Click a row to read the messages."
         action={
           <div className="flex items-center gap-2">
@@ -120,9 +129,25 @@ function Grouped() {
   )
 }
 
+/** Messages per team, split by urgency, busiest team first. */
+function teamLoad(items: Group[]) {
+  const rows = new Map<string, Record<string, string | number>>()
+  for (const g of items) {
+    const r = rows.get(g.team) ?? { team: g.team, critical: 0, high: 0, medium: 0, low: 0 }
+    r[g.severity] = Number(r[g.severity]) + g.reports
+    rows.set(g.team, r)
+  }
+  const total = (r: Record<string, string | number>) => ["critical", "high", "medium", "low"].reduce((a, k) => a + Number(r[k]), 0)
+  return [...rows.values()].sort((a, b) => total(b) - total(a))
+}
+
 function toCsv(items: Group[]) {
   const head = ["rank", "problem", "store", "team", "what_to_do", "urgency", "messages", "first_seen", "where_from"]
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
+  // Quote every cell, and stop a cell that starts with = + - @ from running as a spreadsheet formula.
+  const esc = (v: unknown) => {
+    const t = String(v ?? "")
+    return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`
+  }
   return [head.join(","), ...items.map((g) => [g.rank, g.problem, g.store, g.team, g.step, g.urgency, g.reports, g.first_seen, g.channels.join("; ")].map(esc).join(","))].join("\n")
 }
 

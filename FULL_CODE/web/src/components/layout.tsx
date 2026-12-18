@@ -9,13 +9,14 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset,
-  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar,
+  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { Separator } from "@/components/ui/separator"
 import { send } from "@/lib/api"
+import { useSidebar } from "@/hooks/use-sidebar"
 import { useScope } from "@/lib/scope"
 
-export const PAGES = [
+const PAGES = [
   { to: "/", label: "Home", icon: House, help: "The week in one look." },
   { to: "/ask", label: "Ask Zenvo", icon: MessagesSquare, help: "Ask a question in your own words." },
   { to: "/fix", label: "What to fix", icon: Wrench, help: "Every problem, who fixes it and what to do." },
@@ -24,7 +25,7 @@ export const PAGES = [
   { to: "/reports", label: "Reports", icon: FileText, help: "A one-page summary for each region." },
 ] as const
 
-export const TOOLS = [
+const TOOLS = [
   { to: "/try", label: "Try it", icon: FlaskConical, help: "Test a complaint, check a file or load different data." },
   { to: "/judges", label: "For judges", icon: BadgeCheck, help: "Scores, the method and the official detector." },
 ] as const

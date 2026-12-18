@@ -15,7 +15,6 @@ import subprocess
 import sys
 import time
 
-import numpy as np
 import pandas as pd
 
 from _common import DATA, PACK, RESULTS, ROOT, WORK, dump, master_and_cube, sha

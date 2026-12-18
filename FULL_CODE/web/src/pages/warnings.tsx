@@ -6,10 +6,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { WarningChart } from "@/components/charts"
-import { GhostPanel } from "@/components/ghost"
 import { MessageStack } from "@/components/message-list"
-import { Empty, ErrorNote, Loading, PageHeader, Section } from "@/components/shared"
-import { useView, ViewTabs } from "@/components/views"
+import { Empty, ErrorNote, Loading, PageHeader, Section, Details } from "@/components/shared"
+import { useView } from "@/hooks/use-view"
+import { ViewTabs } from "@/components/views"
 import { get, href, type Message, type Warning } from "@/lib/api"
 import { useScope, useScoped } from "@/lib/scope"
 
@@ -34,8 +34,7 @@ const VIEWS = [
 
 function DetectorMath({ m }: { m: DetectorValues | null }) {
   return (
-    <details className="text-sm [&_summary]:cursor-pointer">
-      <summary className="font-medium text-muted-foreground hover:text-foreground">How the system decided (technical details)</summary>
+    <Details summary="How the system decided (technical details)">
       {!m ? (
         <p className="mt-2 text-muted-foreground">This dataset was made by an older version. Process it again under Try it, Use different data, to see the detector values.</p>
       ) : (
@@ -60,7 +59,7 @@ function DetectorMath({ m }: { m: DetectorValues | null }) {
           <p className="text-xs text-muted-foreground">The score ranks warnings. It is not a probability that the problem is real.</p>
         </div>
       )}
-    </details>
+    </Details>
   )
 }
 
@@ -100,7 +99,6 @@ function Inspect({ history, current }: { history: Warning[]; current: Warning[] 
     placeholderData: (p) => p,
   })
   const items = history.map((h) => ({ value: h.key, label: `${h.week_label}: ${h.problem} at ${h.store}` }))
-  const isPast = !current.some((c) => c.key === chosen)
   return (
     <Section title={current.length ? "Look into a warning" : "Past warnings"} description="See the weeks before the warning and the messages behind it."
       action={
@@ -115,7 +113,6 @@ function Inspect({ history, current }: { history: Warning[]; current: Warning[] 
           <p className="text-sm text-muted-foreground">Shows only what was known on <b className="text-foreground">{detail.data.known_on}</b>, the Sunday the warning was raised. Later messages are left out.</p>
           <WarningChart data={detail.data.series} flatExpected={detail.data.flat_expected} />
           <p className="text-xs text-muted-foreground">Bars: complaints each week. Red dashed line: how many would be normal. Amber line: the week of the warning.</p>
-          {isPast && <GhostPanel warningKey={chosen} openFirst={false} />}
           <div className="space-y-2.5">
             <p className="font-semibold">The messages behind this warning <span className="font-normal text-muted-foreground">({detail.data.evidence.length} of {detail.data.evidence_total})</span></p>
             <MessageStack items={detail.data.evidence} />
@@ -136,7 +133,6 @@ function ThisWeek() {
       <h2 className="text-lg font-semibold">Warnings for the week of {d.week_label}</h2>
       {d.current.length === 0 && <Empty icon={<Siren className="size-6" />} title="No warnings this week">Urgent complaints are still listed under What to fix.</Empty>}
       <div className="space-y-4">{d.current.map((w) => <WarningCard key={w.key} w={w} />)}</div>
-      <GhostPanel />
       {d.held_back.length > 0 && (
         <Collapsible defaultOpen={d.current.length === 0} className="group/h rounded-xl border bg-card">
           <CollapsibleTrigger className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium">

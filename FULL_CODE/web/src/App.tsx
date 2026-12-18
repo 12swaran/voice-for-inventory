@@ -4,9 +4,9 @@ import { Shell } from "@/components/layout"
 import { Loading } from "@/components/shared"
 import { useScope } from "@/lib/scope"
 import FirstRun from "@/pages/first-run"
+import TryPage from "@/pages/try"
 import HomePage from "@/pages/home"
 const WarningsPage = lazy(() => import("@/pages/warnings"))
-const TryPage = lazy(() => import("@/pages/try"))
 const StoresPage = lazy(() => import("@/pages/stores"))
 const ReportsPage = lazy(() => import("@/pages/reports"))
 const JudgesPage = lazy(() => import("@/pages/judges"))

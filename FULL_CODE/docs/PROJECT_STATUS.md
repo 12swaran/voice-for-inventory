@@ -1,4 +1,6 @@
-# Project status
+# Project history
+
+The current submission is ZE26R32_RT05.zip. See the [root README](../../README.md) for the current build and evaluation steps. These are earlier development notes.
 
 Checked on 17 December 2026 on macOS (Apple M5, Python 3.14). Test counts and outputs are in [`README_COMPLIANCE_AUDIT.md`](README_COMPLIANCE_AUDIT.md).
 
@@ -12,8 +14,6 @@ Checked on 17 December 2026 on macOS (Apple M5, Python 3.14). Test counts and ou
 
 **Open**
 
-- Registered team ID for the ZIP name.
-- Participant Coding Guidelines: not available, so unverified.
 - The commands have not been run on Windows or Python 3.12 for this version.
 - The honest local score is 0.773, below the plan's 0.80.
 - The old figure of 0.909 on an AI-labelled sample belongs to classifier v1.1. The labels are not shipped, so it could not be measured again.

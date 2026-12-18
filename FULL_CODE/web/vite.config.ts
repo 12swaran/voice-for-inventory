@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
-// The built files in dist/ are committed and served by FULL_CODE/api/main.py, so nobody needs Node to run Zenvo.
+// FULL_CODE/api/main.py serves the local dist/ build.
 // While developing, `npm run dev` forwards /api requests to that Python server on port 8600.
 export default defineConfig({
   plugins: [react(), tailwindcss()],

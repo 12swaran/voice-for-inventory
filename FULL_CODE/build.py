@@ -1,4 +1,3 @@
-from pathlib import Path
 import argparse
 from voice.backend import build
 p = argparse.ArgumentParser()

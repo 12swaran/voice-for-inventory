@@ -7,8 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Empty, ErrorNote, Loading, Tag, UrgencyBadge, plural, when } from "@/components/shared"
+import { plural, when } from "@/lib/format"
+import { Empty, ErrorNote, Loading, Tag, UrgencyBadge, Details } from "@/components/shared"
 import { get, href, send, type Message, type Option } from "@/lib/api"
+import { useMessages, type MessageFilters, type MessagesAnswer } from "@/hooks/use-messages"
 import { useScope } from "@/lib/scope"
 import { cn } from "@/lib/utils"
 
@@ -34,7 +36,7 @@ export function MessageItem({ m, defaultOpen = false, onCorrect }: { m: Message;
           </div>
           <p className="line-clamp-2 text-[0.95rem] leading-relaxed text-foreground/85 group-data-[open]/msg:line-clamp-none">{m.text}</p>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground/70">{m.store ?? "Store not named"}</span>
+            <span className="font-medium text-foreground/70">{m.store ?? "No store named"}</span>
             <span className="num">{when(m.when)}</span>
             <span>{m.channel}</span>
             <span>{m.language}</span>
@@ -59,8 +61,7 @@ export function MessageItem({ m, defaultOpen = false, onCorrect }: { m: Message;
             <p className="rounded-lg bg-soon-soft px-3 py-2 text-sm text-soon">A person should check this one, because {said(m.check_reasons)}.</p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <details className="text-xs text-muted-foreground [&_summary]:cursor-pointer">
-              <summary className="font-medium hover:text-foreground">Technical details</summary>
+            <Details className="text-xs" summary="Technical details">
               <ul className="mt-2 list-disc space-y-1 pl-5">
                 <li>Reference <code>{m.id}</code>, problem code <code>{m.problem_id}</code></li>
                 <li>How sure the system is about the problem type: {t.margin?.toFixed(2) ?? "unknown"} (below {t.review_below.toFixed(2)} counts as unsure)</li>
@@ -69,7 +70,7 @@ export function MessageItem({ m, defaultOpen = false, onCorrect }: { m: Message;
                 <li>Store <code>{t.raw_store}</code> in the data, matched {t.store_match}{t.evidence_ok ? "" : "; cannot support an official warning"}</li>
                 {t.correction && <li>Corrected by {t.correction.reviewer ?? "a person"} to <code>{t.correction.problem_id}</code>, {t.correction.severity}. Reason: {t.correction.reason || "none given"}. The official result is unchanged.</li>}
               </ul>
-            </details>
+            </Details>
             {onCorrect && (
               <Button variant="outline" size="sm" onClick={() => onCorrect(m)}><PencilLine />Correct this message</Button>
             )}
@@ -86,30 +87,6 @@ export function MessageStack({ items, onCorrect, openFirst = true }: { items: Me
       {items.map((m, i) => <MessageItem key={m.id} m={m} defaultOpen={openFirst && i === 0} onCorrect={onCorrect} />)}
     </div>
   )
-}
-
-export type MessagesAnswer = {
-  total: number
-  page: number
-  pages: number
-  counts: Record<string, unknown>
-  items: Message[]
-  options: {
-    stores: Option[]; teams: string[]; problems: string[]; severities: Option[]; channels: Option[]; languages: Option[]
-    reviews: Option[]; first_day: string; last_day: string
-  }
-}
-
-export type MessageFilters = Record<string, string | string[] | undefined>
-
-export function useMessages(filters: MessageFilters, page: number, pageSize = 10) {
-  const { week, region } = useScope()
-  return useQuery({
-    queryKey: ["messages", week, region, filters, page, pageSize],
-    queryFn: () => get<MessagesAnswer>("/messages", { week, region, ...filters, page, page_size: pageSize }),
-    enabled: !!week,
-    placeholderData: (prev) => prev,
-  })
 }
 
 /** A paged inbox of messages, most urgent first. */

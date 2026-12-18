@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from _common import DATA, PACK, RESULTS, WORK, classify_cached
+from _common import DATA, PACK, RESULTS, classify_cached
 from _finalists import FINALISTS
 from emerging.cube import build_cube
 from emerging.data import enrich, load_refs

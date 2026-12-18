@@ -403,7 +403,12 @@ def test_website_api_never_takes_a_number_or_shows_a_secret(env):
 
 
 def test_private_files_stay_out_of_git():
-    for p in ("FULL_CODE/local_state/whatsapp_demo.db", "FULL_CODE/.env"):
-        assert subprocess.run(["git", "check-ignore", "-q", p], cwd=ROOT).returncode == 0, p
+    paths = ("FULL_CODE/local_state/whatsapp_demo.db", "FULL_CODE/.env")
+    if (ROOT / ".git").exists():
+        for path in paths:
+            assert subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT).returncode == 0, path
+    else:
+        manifest = json.loads((ROOT / "FULL_CODE/docs/PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
+        assert set(paths).isdisjoint(manifest)
     assert "graph.facebook.com" not in "".join(p.read_text() for p in (ROOT / "FULL_CODE/web/dist").rglob("*.js"))
     assert wa_client.TIMEOUT[1] <= 30

@@ -31,15 +31,22 @@ Thumbs.db
 FULL_CODE/local_state/
 FULL_CODE/docs/PACKAGE_MANIFEST.json
 
-# Large generated analytical tables containing full feedback text/IDs
-FULL_CODE/artifacts/feedback_enriched.csv
-FULL_CODE/artifacts/predictions_detailed.csv
-FULL_CODE/artifacts/incidents.csv
-FULL_CODE/artifacts/taxonomy.csv
-
 /PROJECT_STATUS.md
 
 /data
 
 # Local Claude Code settings (preview launch config)
 .claude/
+
+# Local builds, exported model parts and credential files
+FULL_CODE/artifacts/
+FULL_CODE/trained_models/components/
+FULL_CODE/web/dist/
+*.tsbuildinfo
+*.pem
+*.key
+*.p12
+*.pfx
+!/FULL_CODE/.env.example
+/week.csv
+/score.json

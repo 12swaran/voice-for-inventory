@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { TrendChart } from "@/components/charts"
-import { FilterBar, useFilters } from "@/components/filters"
+import { TrendChart, UrgencyMix } from "@/components/charts"
+import { useFilters } from "@/hooks/use-filters"
+import { FilterBar } from "@/components/filters"
 import { MessageList } from "@/components/message-list"
-import { Change, Empty, ErrorNote, Loading, PageHeader, Section, Stat, UrgencyBadge, plural } from "@/components/shared"
-import { useView, ViewTabs } from "@/components/views"
-import { get, type Problem } from "@/lib/api"
+import { plural } from "@/lib/format"
+import { Change, Empty, ErrorNote, Loading, PageHeader, Rank, Section, Stat, UrgencyBadge } from "@/components/shared"
+import { useView } from "@/hooks/use-view"
+import { ViewTabs } from "@/components/views"
+import { get, type Problem, type Severity } from "@/lib/api"
 import { useScope, useScoped } from "@/lib/scope"
 import { cn } from "@/lib/utils"
 import { ReplayFrame } from "@/pages/warnings"
@@ -95,15 +98,18 @@ function OneStore() {
           </div>
           <Section title="Problems this week">
             {s.problems.length === 0 ? <Empty title="No complaints for this store this week" /> : (
+              <>
+              <UrgencyMix className="mb-5" counts={s.problems.reduce((a, p) => ({ ...a, [p.severity]: (a[p.severity] ?? 0) + p.complaints }), {} as Partial<Record<Severity, number>>)} />
               <ol className="divide-y">
                 {s.problems.map((p) => (
                   <li key={p.problem_id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-                    <span className="num grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-bold text-muted-foreground">{p.rank}</span>
+                    <Rank n={p.rank} />
                     <div className="min-w-0 flex-1 basis-56"><p className="font-semibold">{p.problem}</p><p className="text-sm text-muted-foreground">{p.team}: {p.step}</p></div>
                     <div className="flex flex-col items-end gap-1"><UrgencyBadge severity={p.severity} /><span className="num text-sm">{plural(p.complaints, "complaint")}</span><Change text={p.change} direction={p.direction} /></div>
                   </li>
                 ))}
               </ol>
+              </>
             )}
           </Section>
           <Section title="Messages this week">

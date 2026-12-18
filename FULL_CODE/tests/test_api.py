@@ -52,7 +52,22 @@ def test_classify_three_languages(client, caplog, language, text, issue):
     with caplog.at_level(logging.INFO, logger="vos.api"):
         r = client.post("/classify", json={"text": text, "channel": "in_app"})
     body = r.json()
-    print(language, body)
     assert r.status_code == 200 and body["severity"] in ("low", "medium", "high", "critical") and body["actionable"] in (0, 1) and body["owner_function"]
     assert "POST /classify 200" in caplog.text and float(r.headers["X-Response-Time-Ms"]) < 1000
     assert body["issue_type_id"] == issue
+
+
+def test_classify_works_from_the_zip_without_the_model_copies(client, monkeypatch, tmp_path):
+    """The zip leaves trained_models/components/ out, so /classify must read the store list and taxonomy from data/."""
+    from api import main
+    main._model_data.cache_clear()
+    monkeypatch.setattr(main, "MODEL_DATA", tmp_path / "not_in_the_zip")
+    try:
+        r = client.post("/classify", json={"text": "freezer band hai, ice cream melt ho gaya", "channel": "in_app"})
+        assert r.status_code == 200 and r.json()["issue_type_id"] == "IT10"
+        main._model_data.cache_clear()
+        monkeypatch.setattr(main, "PACK_DATA", tmp_path / "no_data_either")
+        r = client.post("/classify", json={"text": "freezer band hai", "channel": "in_app"})
+        assert r.status_code == 503 and "data/ folder" in r.json()["detail"]
+    finally:
+        main._model_data.cache_clear()

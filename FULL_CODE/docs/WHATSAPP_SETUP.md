@@ -32,7 +32,7 @@ Never paste the token or the app secret into a chat, a screenshot, GitHub or a c
 
 ## 2. Put the settings in `FULL_CODE/.env`
 
-That file is git-ignored and left out of the competition ZIP. Add these lines:
+That file is git-ignored and left out of the competition ZIP. If you don't have it yet, copy the blank template with `cp FULL_CODE/.env.example FULL_CODE/.env`. Then fill in these lines:
 
 ```
 WHATSAPP_ENABLED=true

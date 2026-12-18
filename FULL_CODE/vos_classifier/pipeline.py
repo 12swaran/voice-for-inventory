@@ -263,7 +263,13 @@ class ClassifierPipeline:
     @staticmethod
     def load(path: str | Path = DEFAULT_MODEL_PATH) -> "ClassifierPipeline":
         import joblib
-        pipe = joblib.load(path)
+        # Only load trusted local models. Check the bundled binary before deserializing it.
+        model = Path(path)
+        if model.resolve() == DEFAULT_MODEL_PATH.resolve():
+            checksum = model.with_suffix(".sha256").read_text(encoding="ascii").split()[0]
+            if _sha256(model) != checksum:
+                raise ValueError("Model checksum mismatch. Restore the model from the trusted release.")
+        pipe = joblib.load(model)
         if not hasattr(pipe, "assets"):   # model files written by engine < 1.1
             pipe.assets = {}
         return pipe

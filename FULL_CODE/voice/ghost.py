@@ -297,3 +297,54 @@ def investigate(data, alert, emit=lambda *args: None, *, simulated=False, key=""
     emit(TOOLS["plan"], case.report["action"])
     case.report.update(mode=mode, reason=reason, steps=steps, created=datetime.now(timezone.utc).isoformat())
     return case.report
+
+
+def weekly_actions(current, previous, warnings, priorities):
+    """Translate the brief into proposed work, including warnings outside its top five."""
+    actions = []
+    for p in priorities:
+        code = p["problem_id"]
+        alerts = warnings[warnings.issue_type_id.eq(code)] if not warnings.empty else warnings
+        if p["rank"] > 5 and alerts.empty:
+            continue
+        rows = current[current.issue_type_id.eq(code) & current.is_operational.astype(bool)]
+        if rows.empty:
+            continue
+        warned = set(alerts.store_id) if not alerts.empty else set()
+        # Start with the most serious records. Break ties by warnings, volume and stable ID.
+        ranked = rows.assign(
+            urgent=rows.severity.map({"critical": 4, "high": 3, "medium": 2, "low": 1}),
+            warned=rows.store_id_resolved.isin(warned),
+            volume=rows.groupby("store_id_resolved").feedback_id.transform("size").fillna(0),
+        ).sort_values(["urgent", "warned", "volume", "feedback_id"], ascending=[False, False, False, True])
+        lead = ranked.iloc[0]
+        named = pd.notna(lead.store_id_resolved)
+        details = get_action_details(code, p["team"], p["severity"])
+        focus = str(lead.store_name) if named else "No store named"
+        if named:
+            count = int(lead.volume)
+            where = f"Start at {focus} ({count} {'mention' if count == 1 else 'mentions'})."
+        elif p["stores"]:
+            where = "Identify the store in the priority message first."
+        else:
+            where = "Review these messages at chain level."
+        before = int(previous.issue_type_id.eq(code).sum()) if not previous.empty else None
+        if warned:
+            names = sorted(set(rows.loc[rows.store_id_resolved.isin(warned), "store_name"].dropna()))
+            follow = "Investigate the warning at " + ", ".join(names) + " and check for related incidents."
+        elif before is None:
+            follow = "Record this week's count as the starting point for next week's review."
+        elif len(rows) > before:
+            follow = "Check what changed since last week and review new messages after the fix."
+        elif len(rows) < before:
+            follow = "Check whether earlier fixes held and follow up on the remaining messages."
+        else:
+            follow = "Review last week's actions for unresolved cases."
+        step = ". ".join(part[:1].upper() + part[1:] for part in details["step"].split("; ")).rstrip(".") + "."
+        if not rows.actionable.any():
+            step = "Verify the complaint before acting. " + step
+        actions.append({**p, "step": step, "where": where, "follow_up": follow,
+                        "verification": details["verification"], "previous": before,
+                        "quote": {"id": str(lead.feedback_id), "store": focus, "text": str(lead.text),
+                                  "when": pd.Timestamp(lead.created_at).isoformat()}})
+    return actions

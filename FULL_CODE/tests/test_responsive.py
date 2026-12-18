@@ -39,7 +39,7 @@ def test_site_answers_only_to_this_computer():
     assert not (FULL_CODE / ".streamlit").exists() and not (FULL_CODE / "app.py").exists()
 
 
-def test_the_built_pages_are_committed_and_complete():
+def test_the_built_pages_are_local_and_complete():
     index = (WEB / "dist" / "index.html").read_text(encoding="utf-8")
     assets = re.findall(r'(?:src|href)="/(assets/[^"]+)"', index)
     assert any(a.endswith(".js") for a in assets) and any(a.endswith(".css") for a in assets)
@@ -47,7 +47,7 @@ def test_the_built_pages_are_committed_and_complete():
         assert (WEB / "dist" / a).is_file(), a
     assert "<title>Zenvo" in index
     ignored = (WEB / ".gitignore").read_text(encoding="utf-8").split()
-    assert "dist" not in ignored and "node_modules" in ignored
+    assert "dist" in ignored and "node_modules" in ignored
 
 
 @pytest.mark.parametrize("route", ROUTES)

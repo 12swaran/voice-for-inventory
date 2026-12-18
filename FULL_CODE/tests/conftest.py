@@ -49,4 +49,7 @@ def built_artifacts():
                            encoding="utf-8", errors="replace")
         if r.returncode:
             pytest.exit(f"build.py failed, so the tests cannot run:\n{(r.stdout + r.stderr)[-3000:]}", returncode=1)
+    if not missing_data() and not (FULL_CODE / "artifacts" / "score.json").is_file():
+        from prepare import evaluate_submission
+        evaluate_submission()
     return FULL_CODE / "artifacts"

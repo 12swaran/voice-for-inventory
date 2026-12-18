@@ -4,8 +4,7 @@
 
 Opening that address in a browser shows the dashboard (the React app built into FULL_CODE/web/dist). The same server
 answers the weekly results as JSON (/weeks, /briefs, /flags, /incidents, /classify) and the dashboard's own /api/...
-requests. Nothing here retrains the model. Only Ask Zenvo and Ghost Manager can use the internet, and only when a key
-is set in the private file FULL_CODE/.env.
+requests. Nothing here retrains the model. Cloud AI and outbound messaging are optional. See .env.example.
 """
 from __future__ import annotations
 
@@ -37,15 +36,15 @@ from voice.reports import prepare_region_brief
 from vos_classifier import load_engine
 
 ART = FULL_CODE / "artifacts"
-MODEL_DATA = FULL_CODE / "trained_models" / "components"      # committed copies of the store list and the taxonomy
-WEB = FULL_CODE / "web" / "dist"                                # the built dashboard (committed, so no Node is needed)
+MODEL_DATA = FULL_CODE / "trained_models" / "components"      # optional exports from train_final.py
+WEB = FULL_CODE / "web" / "dist"                                # local build from the React source
 log = logging.getLogger("vos.api")
 
 
 def _read(name: str, **kw) -> pd.DataFrame:
     path = ART / name
     if not path.is_file():
-        raise HTTPException(503, f"{name} is missing. Run: python FULL_CODE/build.py --data data")
+        raise HTTPException(503, f"{name} is missing. Run: python FULL_CODE/build.py --data data --no-submission")
     return pd.read_csv(path, **kw)
 
 
@@ -110,7 +109,7 @@ app.include_router(dispatch.router)
 
 def _page() -> FileResponse:
     if not (WEB / "index.html").is_file():
-        raise HTTPException(503, "The dashboard is not built. Run: cd FULL_CODE/web && npm install && npm run build")
+        raise HTTPException(503, "The dashboard is not built. Run: cd FULL_CODE/web && npm ci && npm run build")
     return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
 
@@ -161,12 +160,33 @@ class Feedback(BaseModel):
     rating: float | None = Field(None, ge=1, le=5)
 
 
+PACK_DATA = FULL_CODE.parent / "data"                         # the official CSVs, where the README asks you to put them
+_MODEL_FILES = (("asset_store_master.csv", "store_master.csv"), ("asset_taxonomy.csv", "issue_taxonomy.csv"),
+                ("asset_week_calendar.csv", "week_calendar.csv"))
+
+
+def _model_sources() -> list[Path] | None:
+    """Where to read the store list, taxonomy and calendar: the copies train_final.py makes, else the data folder.
+
+    The competition zip leaves trained_models/components/ out (it holds copies of the official data), so a fresh
+    unzip reads them from data/ instead."""
+    for folder, names in ((MODEL_DATA, [src for src, _ in _MODEL_FILES]), (PACK_DATA, [dst for _, dst in _MODEL_FILES])):
+        paths = [folder / n for n in names]
+        if all(p.is_file() for p in paths):
+            return paths
+    return None
+
+
 @lru_cache(maxsize=1)
 def _model_data() -> tempfile.TemporaryDirectory:
-    """The committed store list and taxonomy under the file names the classifier expects."""
+    """The store list, taxonomy and calendar under the file names the classifier expects."""
+    sources = _model_sources()
+    if sources is None:
+        raise HTTPException(503, "The store list and taxonomy are missing. Put the official CSV files in the data/ folder "
+                                 "next to FULL_CODE, as the README explains, then try again.")
     d = tempfile.TemporaryDirectory(prefix="vos_api_")        # kept by the cache, removed when the program ends
-    for src, dst in (("asset_store_master.csv", "store_master.csv"), ("asset_taxonomy.csv", "issue_taxonomy.csv"), ("asset_week_calendar.csv", "week_calendar.csv")):
-        shutil.copy(MODEL_DATA / src, Path(d.name) / dst)
+    for src, (_, dst) in zip(sources, _MODEL_FILES):
+        shutil.copy(src, Path(d.name) / dst)
     return d
 
 

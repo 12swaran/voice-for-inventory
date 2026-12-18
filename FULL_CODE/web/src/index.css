@@ -98,6 +98,11 @@
   --chart-3: oklch(0.6 0.14 62);
   --chart-4: oklch(0.55 0.2 27);
   --chart-5: oklch(0.62 0.02 245);
+  /* Urgency in charts. Checked with the dataviz palette validator: red/amber ΔE 23 (normal), 19 (deutan); amber needs its legend. */
+  --sev-critical: oklch(0.53 0.2 27);
+  --sev-high: oklch(0.72 0.15 70);
+  --sev-medium: oklch(0.5 0.1 250);
+  --sev-low: oklch(0.86 0.01 245);
 
   --sidebar: oklch(0.985 0.003 165);
   --sidebar-foreground: oklch(0.3 0.018 175);
@@ -143,6 +148,11 @@
   --chart-3: oklch(0.78 0.13 75);
   --chart-4: oklch(0.7 0.17 25);
   --chart-5: oklch(0.62 0.02 245);
+  /* Dark steps chosen separately and validated against the dark card: all checks pass, red/amber ΔE 19.5 (normal). */
+  --sev-critical: oklch(0.57 0.19 25);
+  --sev-high: oklch(0.7 0.15 75);
+  --sev-medium: oklch(0.55 0.11 250);
+  --sev-low: oklch(0.42 0.01 245);
 
   --sidebar: oklch(0.185 0.008 175);
   --sidebar-foreground: oklch(0.9 0.006 165);

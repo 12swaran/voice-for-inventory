@@ -55,3 +55,14 @@ def test_saved_model_was_trained_with_the_committed_text_settings():
     want = load_settings("classifier")
     used = load_engine().clf.fb.cfg.get("text") or {"transcripts": "full", "expand_shorthand": False}
     assert (used["transcripts"], used["expand_shorthand"]) == (want["transcripts"], want["expand_shorthand"])
+
+
+def test_model_checksum_checked_before_deserialization(tmp_path, monkeypatch):
+    from vos_classifier import pipeline
+
+    model = tmp_path / "test.joblib"
+    model.write_bytes(b"invalid")
+    model.with_suffix(".sha256").write_text("0" * 64)
+    monkeypatch.setattr(pipeline, "DEFAULT_MODEL_PATH", model)
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        pipeline.ClassifierPipeline.load(model)

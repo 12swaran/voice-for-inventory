@@ -83,7 +83,7 @@ def test_every_week_causal():
 
 def test_future_spike_does_not_change_past(split_week=12):
     st = _setup()
-    fb, pred, refs, start = st["fb"], st["pred"], st["refs"], st["start"]
+    fb, pred, refs = st["fb"], st["pred"], st["refs"]
     m = enrich(fb, pred, refs)
     W = int(m["week_index"].max())
     base, _ = run_config(build_cube(m, refs, W), FINAL_CONFIG)

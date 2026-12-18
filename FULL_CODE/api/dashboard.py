@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from voice import dashboard_data as dd
 from voice.actions import get_action_details
+from voice.ghost import weekly_actions
 from voice.backend import aggregate, problem_groups, summary
 from voice.escalation import CHAIN_WIDE, brief_scope, is_escalated, is_serious, is_watch
 from voice.replay import replay_data, series as rate_series, template as replay_template
@@ -62,7 +63,10 @@ def base_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Path]:
 def view(week: str | None, region: str | None) -> View:
     m, alerts, tax, art = base_data()
     weeks = sorted(m["week_start"].unique())
-    w = pd.Timestamp(week) if week else pd.Timestamp(weeks[-1])
+    try:
+        w = pd.Timestamp(week) if week else pd.Timestamp(weeks[-1])
+    except (ValueError, TypeError):
+        raise HTTPException(422, f"{week} is not a date. Use a week like {pd.Timestamp(weeks[-1]):%Y-%m-%d}.") from None
     if w not in set(pd.to_datetime(weeks)):
         raise HTTPException(404, f"No data for the week of {week}.")
     region = region or dd.ALL_REGIONS
@@ -204,7 +208,7 @@ def home(week: str | None = None, region: str | None = None) -> dict:
         "first": None if first is None else {"problem": str(first.issue_type), "history": week_history(v.scoped, v.week, first.issue_type_id)},
         "biggest_change": biggest,
         "latest_urgent": [{"id": r.feedback_id, "problem": str(r.issue_type), "text": str(r.text),
-                           "store": str(r.store_name) if pd.notna(r.store_name) else "Store not named",
+                           "store": str(r.store_name) if pd.notna(r.store_name) else "No store named",
                            "when": pd.Timestamp(r.created_at).isoformat()} for r in latest.itertuples()],
         "where": {"by": "region" if by == "region" else "store", "rows": [{"name": str(k), "count": int(n)} for k, n in where.items()]},
         "has_ghost": not v.ff.empty,
@@ -252,6 +256,15 @@ def _split(values: list[str] | None) -> list[str]:
     return out
 
 
+def _day(text: str | None, what: str) -> str | None:
+    if not text:
+        return None
+    try:
+        return f"{pd.Timestamp(text):%Y-%m-%d}"
+    except (ValueError, TypeError):
+        raise HTTPException(422, f"The {what} date {text} is not a date.") from None
+
+
 def filtered_messages(v: View, *, preset: str, when: str, start: str | None, end: str | None, q: str, store: str,
                       team: str, review: str, actionable: str, issue: list[str], severity: list[str], channel: list[str],
                       lang: list[str], ids: list[str]) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -264,7 +277,9 @@ def filtered_messages(v: View, *, preset: str, when: str, start: str | None, end
         pool = pool[pool["actionable"].eq(1) | is_serious(pool)]
     s = e = None
     if when == "range":
-        s, e = start, end
+        s, e = _day(start, "From"), _day(end, "To")
+        if s and e and s > e:
+            raise HTTPException(422, "The From date is after the To date.")
     rows = dd.apply_feedback_filters(
         pool, start_date=s, end_date=e, store_filter=store or "All stores", issue_filter=issue or None,
         severity_filter=severity or None, actionability_filter=actionable or "All", channel_filter=channel or None,
@@ -302,7 +317,7 @@ def messages(week: str | None = None, region: str | None = None, preset: str = Q
         "items": dd.messages_json(shown),
         "options": {
             "stores": [{"value": s, "label": s} for s in sorted(opts_src["store_name"].dropna().unique())]
-                      + ([{"value": "Unresolved / Unknown store", "label": "Store not named"}] if opts_src["store_id_resolved"].isna().any() else []),
+                      + ([{"value": "Unresolved / Unknown store", "label": "No store named"}] if opts_src["store_id_resolved"].isna().any() else []),
             "teams": sorted(opts_src["owner_function"].dropna().unique()),
             "problems": sorted(opts_src["issue_type"].dropna().unique()),
             "severities": [{"value": s, "label": dd.urgency_words(s)} for s in dd.SEVERITY_ORDER if s in set(opts_src["severity"])],
@@ -312,6 +327,16 @@ def messages(week: str | None = None, region: str | None = None, preset: str = Q
             "first_day": pd.Timestamp(span[0]).strftime("%Y-%m-%d"), "last_day": pd.Timestamp(span[1]).strftime("%Y-%m-%d"),
         },
     }
+
+
+def safe_csv(df: pd.DataFrame) -> str:
+    """CSV text in which no cell can run as a spreadsheet formula (=, +, -, @, tab or CR at the start)."""
+    risky = ("=", "+", "-", "@", "\t", "\r")
+
+    def plain(x):
+        return "'" + x if isinstance(x, str) and x.startswith(risky) else x
+    text = [c for c in df.columns if df[c].dtype == object or pd.api.types.is_string_dtype(df[c])]
+    return df.assign(**{c: df[c].map(plain) for c in text}).to_csv(index=False)
 
 
 @router.get("/messages.csv")
@@ -324,7 +349,7 @@ def messages_csv(week: str | None = None, region: str | None = None, preset: str
     rows, _ = filtered_messages(v, preset=preset, when=when, start=start, end=end, q=q, store=store, team=team,
                                 review=review, actionable=actionable, issue=_split(issue), severity=_split(severity),
                                 channel=_split(channel), lang=_split(lang), ids=_split([ids]))
-    return Response(dd.sort_most_urgent(rows).to_csv(index=False), media_type="text/csv",
+    return Response(safe_csv(dd.sort_most_urgent(rows)), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="messages.csv"'})
 
 
@@ -511,17 +536,19 @@ def reports(week: str | None = None, region: str | None = None, scope: str | Non
         fid = p["evidence_ids"][0] if p["evidence_ids"] else None
         if fid in evidence.index:
             q = evidence.loc[fid]
-            p["quote"] = {"text": str(q["text"]), "store": str(q["store_name"]) if pd.notna(q["store_name"]) else "Store not named",
+            p["quote"] = {"text": str(q["text"]), "store": str(q["store_name"]) if pd.notna(q["store_name"]) else "No store named",
                           "when": pd.Timestamp(q["created_at"]).isoformat(), "id": fid}
         ranked.append(p)
     first = top.iloc[0] if not top.empty else None
+    problems = problems_json(top, prev)
     return {
+        "week": w, "actions": weekly_actions(cur, prev, ff, problems),
         "scope": chosen, "scope_label": dd.brief_label(chosen),
         "choices": [{"value": c, "label": dd.brief_label(c)} for c in choices],
         "summary": f"{dd.plural(len(cur), 'message')}, {int(is_escalated(cur).sum()):,} need a manager.",
         "first": None if first is None else {**problems_json(top.head(1))[0], "history": week_history(scoped, v.week, first.issue_type_id),
                                              "incidents": int(cur.loc[cur["issue_type_id"].eq(first.issue_type_id), "incident_id"].nunique())},
-        "ranked": ranked, "all_problems": problems_json(top, prev),
+        "ranked": ranked, "all_problems": problems,
         "urgent": int(cur["severity"].eq("critical").sum()),
         "files": [{"kind": k, "label": label, "available": (folder / pattern.format(w=w, s=chosen)).is_file()} for k, label, pattern in REPORT_FILES],
         "zip": any(folder.glob(f"{w}_*.pdf")),
@@ -592,7 +619,8 @@ def compare(week: str | None = None, region: str | None = None) -> dict:
     v = view(week, region)
     weekly = (v.scoped[v.scoped["week_start"].le(v.week)].groupby("week_start")
               .agg(n=("feedback_id", "size"), a=("actionable", "sum"), s=("severity", lambda x: int(x.isin(["high", "critical"]).sum()))))
-    sev = v.cur.assign(region=v.cur["region"].fillna("Store not identified")).groupby(["region", "severity"]).size().unstack(fill_value=0)
+    no_store = dd.region_label(dd.CHAIN_WIDE_OPTION)
+    sev = v.cur.assign(region=v.cur["region"].fillna(no_store)).groupby(["region", "severity"]).size().unstack(fill_value=0)
     regions = []
     if v.region == dd.ALL_REGIONS:
         agg = aggregate(v.cur.dropna(subset=["region"]), ["region"])
@@ -600,7 +628,7 @@ def compare(week: str | None = None, region: str | None = None) -> dict:
         for r in agg.sort_values("high_or_critical", ascending=False).itertuples():
             regions.append({"region": str(r.region), "messages": int(r.total_feedback), "complaints": int(r.operational_complaints),
                             "share": round(float(r.complaint_rate_pct)), "serious": int(r.high_or_critical), "warnings": int(warn.get(r.region, 0))})
-    order = sorted([r for r in sev.index if r != "Store not identified"]) + (["Store not identified"] if "Store not identified" in sev.index else [])
+    order = sorted([r for r in sev.index if r != no_store]) + ([no_store] if no_store in sev.index else [])
     return {
         "metrics": metrics(v.cur, v.ff, v.prev),
         "trend": [{"week": d.strftime("%Y-%m-%d"), "label": f"{d:%d %b}", "messages": int(n), "actionable": int(a), "serious": int(s),

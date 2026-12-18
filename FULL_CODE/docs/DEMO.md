@@ -10,7 +10,7 @@
 
 ## 2. Five-Minute Live Demo Flow
 
-Start with `python FULL_CODE/dashboard.py`. Process any alternative dataset before the demo (about 90 s), then switch to it live.
+Follow the [setup instructions](../../README.md) first. Then start with `python FULL_CODE/dashboard.py`. Process any alternative dataset before the demo (about 90 s), then switch to it live.
 
 1. **Home (45 s).** Keep Every region and the latest week selected. Read the sentence at the top, then **Fix these first**: each problem with its team, next step and change since last week. Open **Warnings → Replay a store over time**, pick Kankarbagh and press **Replay**. The six-week window stops at the first warning on 11 May. Select **East region** to show that five of six regional reports came from one store. Choose **Next week** to see 25 at Kankarbagh, then open the original reports.
 2. **Warnings (75 s).** Choose the week of `11 May 2026`: 5 complaints at Saffron Market Kankarbagh when fewer than 1 was expected, one week before the naive detector. Open "How the system decided" for the EWMA, CUSUM and spike values. Move to `18 May` (25 complaints) to show it was real.
@@ -24,9 +24,9 @@ Open **Reports → Email the teams**. Each team (Store Ops, Supply Chain, Mercha
 
 ### Ghost Manager demo
 
-Open **For judges → Ghost Manager** and press **Start a practice incident**. The classifier and warning finder run on a copy of the original week of 21 September. Six simulated reviews and six simulated shift notes change the Gariahat case. Watch the store indicator and live results, then open a cited ID under **Evidence**. Press **Reset** to clear it.
+Open **Reports → Ghost Manager** and press **Start a practice incident**. The classifier and warning finder run on a copy of the original week of 21 September. Six simulated reviews and six simulated shift notes change the Gariahat case. Watch the store indicator and live results, then open a cited ID under **Evidence**. Press **Reset** to clear it.
 
-For a real example choose **6–12 July 2026 → Warnings → Saffron Market RS Puram**. Three customer calls and one shift note mention refrigeration. Open `FB-QCLDQEMR` to check the shift note. Staff reported soft curd in freezer 3. Maintenance records would be needed to establish a mechanical cause.
+For a real example choose **6–12 July 2026 → Reports → Ghost Manager → Saffron Market RS Puram**. Three customer calls and one shift note mention refrigeration. Open `FB-QCLDQEMR` to check the shift note. Staff reported soft curd in freezer 3. Maintenance records would be needed to establish a mechanical cause.
 
 Point out the mode badge. Gemini chooses checks and supporting evidence when the dedicated key is available. Offline mode follows the local checklist. Both use the same detector, original records and verification rules.
 

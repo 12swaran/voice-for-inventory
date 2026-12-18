@@ -19,7 +19,7 @@ feedback.csv -> classifier -> store resolution -> weekly counts -> H_final detec
 | Escalation | `FULL_CODE/voice/escalation.py` | The single rule used everywhere, and the wording that is printed |
 | Incidents | `FULL_CODE/voice/incidents.py` | Joins reports of the same problem across channels |
 | Briefs | `FULL_CODE/voice/reports.py` | One-page HTML and PDF, appendices, weekly reconciliation |
-| Website | `FULL_CODE/web/` (React, Tailwind CSS and shadcn/ui), built into `FULL_CODE/web/dist/`, started by `FULL_CODE/dashboard.py` | Eight pages in plain words; corrections go to a local SQLite file. The built pages are committed, so running it needs only Python |
+| Website | `FULL_CODE/web/` (React, Tailwind CSS and shadcn/ui), built into `FULL_CODE/web/dist/`, started by `FULL_CODE/dashboard.py` | The setup command builds the site from the npm lockfile. Corrections stay in a local SQLite file. |
 | API | `FULL_CODE/api/main.py`, with `FULL_CODE/api/dashboard.py`, `FULL_CODE/api/workspace.py`, `FULL_CODE/api/team_mail.py` (team emails) and `FULL_CODE/api/dispatch.py` (WhatsApp) | Serves the website and the JSON it shows under `/api`, plus the original read-only results and `POST /classify`; answers only to this computer |
 | WhatsApp agent (optional) | `FULL_CODE/whatsapp_agent/`, webhook server `whatsapp_agent/webhook_server.py` on 127.0.0.1:8000 | Sends briefings through the Meta WhatsApp Cloud API and handles the manager's replies; reads the same data as the website; off until set up (`docs/WHATSAPP_SETUP.md`) |
 

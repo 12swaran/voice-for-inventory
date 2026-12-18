@@ -1,162 +1,156 @@
-# Voice-of-Store Engine (RT-05 / R5, team Zenvo)
+# Zenvo · Voice-of-Store Engine
 
-Turns 39,769 unverified feedback records (four channels; English, Hinglish, Tamil and Marathi in Latin script) into:
+**Team ID ZE26R32** · **Use case RT05** · [ZENITH ’26 Retail · RT-05](https://www.zenith2k26.tech/problem-statements/?id=RT-05)
 
-- an issue type, a severity and an "actionable" decision for every record;
-- early warnings when one problem grows unusually fast at one store;
-- a one-page brief per region per week, plus one for online orders;
-- a website for store operations, and a small read-only API.
+Zenvo turns customer reviews, app ratings, call transcripts and staff notes into a weekly list of problems for store teams. For each priority, a manager can see **what changed, which store is affected, who should act and which messages justify the action**.
 
-It runs offline on a normal laptop CPU. The trained model (8 MB) is in the repository, so **no model download, GPU or paid service is needed**. Only `pip install` needs the internet.
+**A case you can replay.** In the week of 11 May 2026, five messages at Saffron Market Kankarbagh mentioned possible product contamination. Zenvo flagged the store that week. The count reached 25 the following week, when the benchmark first raised an alert. The proposed action for Merchandising is to preserve the product details and investigate. The feedback alone cannot confirm contamination.
 
-## Quick start
+The competition dataset contains 39,769 synthetic records across 60 stores, five regions and 26 weeks. The classifier, detector, reports and Ghost Manager's local investigation run on a laptop CPU without an API key.
 
-Needs Python 3.11 or newer. Run every command from this folder, in this order.
+## Run from the project root
 
-**1. Data.** Make a folder named `data/` here and put the six official CSV files in it: `feedback.csv`, `feedback_labels_train.csv`, `store_master.csv`, `issue_taxonomy.csv`, `week_calendar.csv`, `emerging_incidents_train.csv`. The folder is never committed or packaged.
+Use **Python 3.12–3.14** and, for the dashboard, **Node.js 22.22+ with npm**. The release was tested on macOS with Python 3.14 and Node 26. Use the directory containing this README as the working directory.
 
-**2. Install.**
+**1. Create an isolated environment.** On macOS or Linux run
 
-Windows (Command Prompt):
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+On Windows Command Prompt run
 
 ```bat
 py -3.12 -m venv .venv
 .venv\Scripts\activate
 set PYTHONIOENCODING=utf-8
+```
+
+**2. Install and launch.** The following commands work from the activated environment.
+
+```bash
 python -m pip install -r FULL_CODE/requirements.txt
+python FULL_CODE/prepare.py --download
+python FULL_CODE/dashboard.py
 ```
 
-macOS or Linux:
+Open [127.0.0.1:8600](http://127.0.0.1:8600). Press Ctrl+C to stop. Use `python FULL_CODE/dashboard.py --no-browser` for a headless launch.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r FULL_CODE/requirements.txt
-```
+Setup verifies the [official R5 pack](https://www.zenith2k26.tech/packs/R5_Voice_of_Store_Engine.zip) by SHA-256, copies only its six CSVs into `data/`, runs the public evaluator, installs the locked frontend dependencies with `npm ci`, builds the React site and generates the reports. Allow several minutes on the first run. Setup leaves `submission/` intact. Internet access is needed for dependency installation and the optional pack download. Subsequent launches only need the last command.
 
-**3. Build, test and open.**
-
-| Step | Command | What you get | Time* |
-|---|---|---|---|
-| Build | `python FULL_CODE/build.py --data data --no-submission` | `FULL_CODE/artifacts/`: results, 156 briefs (HTML and PDF), appendices | 1.5 min |
-| Test | `python -m pytest FULL_CODE/tests -q` | `0 failed` | 5 min |
-| Website | `python FULL_CODE/dashboard.py` | opens http://127.0.0.1:8600 in the browser, on this computer only; stop with Ctrl+C. Needs only Python: the pages are built in advance | seconds |
-| Detector, one week | `python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-05-24 --out week.csv` | `week.csv` with 1 alert | 5 s |
-| Server only (optional) | `python FULL_CODE/api/main.py` | the same website and its JSON API at http://127.0.0.1:8600, without opening a browser | seconds |
-
-*Apple M5, 24 GB, nothing else running. An earlier version took up to 4 times longer on a busy Windows laptop. If you skip the build, the tests run it for you the first time.
-
-**Explore the dashboard.** Home shows the selected week’s priorities. One mention counts one feedback entry. Use **Reports** for the weekly regional brief, **Find a store** for feedback search and **For judges** to run the warning finder across all regions.
-
-**Ghost Manager** investigates warnings as the app processes new datasets, opens warning weeks or verifies matching detector results. Select the week of 6 July 2026 and open **Warnings** to see the RS Puram investigation. Open a feedback ID to check the original message, then download the report as HTML or JSON. Investigations are saved locally in the dataset’s workflow database. The simulation under **For judges → Ghost Manager** runs separately in memory and uses the original competition data.
-
-**Optional Gemini setup.** Put `GHOST_MANAGER_API_KEY=your_key_here` in the private `FULL_CODE/.env` file or set the environment variable. Use a separate key from Ask Zenvo. Ghost Manager uses Gemini Flash-Lite to select checks, supporting references and a possible explanation. Only aggregate findings, issue codes, topic labels and anonymous evidence references go to Gemini. Python verifies references and supplies the final wording, owner and next step. With no key, a failed request or an unsupported response, local checks complete the report. A report shows which mode produced it. Use **Retry with Gemini** on an offline report after service recovers. The official command-line detector runs offline.
-
-**Emailing the teams.** **Reports → Email the teams** sends each team (Store Ops, Supply Chain, Merchandising, Digital, HR) the problems it handles that week, from every region, with a one-page team report attached. Type each team's addresses once under **Who gets each team's email**; they are saved in `FULL_CODE/local_state/` on this computer only. Press **Preview** to read an email, tick the teams and press **Send**: nothing goes out until you confirm. Emails are sent with [EmailJS](https://www.emailjs.com/) from your own account. Put its three IDs in the private `FULL_CODE/.env` file:
-
-```
-EMAILJS_PUBLIC_KEY=...
-EMAILJS_SERVICE_ID=...
-EMAILJS_TEMPLATE_ID=...
-```
-
-Then set up the template once in the EmailJS dashboard, as described in `FULL_CODE/web/README.md`.
-
-**WhatsApp briefings (optional).** **Reports → Send on WhatsApp** (SAFFRON Dispatch) sends a store manager this week's briefing on WhatsApp through the official Meta Cloud API. The manager answers with buttons (Acknowledge, View Evidence, Report Fixed, Need Help) or typed commands, and the answers show up on the same page. It is off until you add the Meta settings to `FULL_CODE/.env`. In demo mode, it only ever messages the one number you set there. Setup steps are in `FULL_CODE/docs/WHATSAPP_SETUP.md`.
-
-**Warnings → Store replay** covers store and regional mentions through the selected reporting week. It opens a current alert when possible. Otherwise, it starts at the first alert for the store and issue with the largest observed count on an alert week. When there are no alerts, it shows a priority issue or the escalation rate. Moving the replay leaves the dashboard filters unchanged. Use **Open evidence from a replay week** to switch the workspace to an alert date. The dashboard loads the local files in `FULL_CODE/ui/` and needs no external graphics service.
-
-**4. Official evaluator.**
-
-```bash
-python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv --flags submission/R5_emerging_flags.csv --feedback data/feedback.csv --stores data/store_master.csv --incidents data/emerging_incidents_train.csv --out FULL_CODE/artifacts/score.json
-```
-
-**Everything in one command** (submission files week by week, briefs, checks, both scores; about 5 minutes, or 3 with `--workers 3`):
-
-```bash
-python FULL_CODE/run_all.py --data data
-```
-
-The commands were run on macOS with Python 3.14. The Windows commands follow the standard Python instructions but were not tested on a Windows computer for this version.
-
-## Results
-
-The hidden-test score is **unknown**. These are our own measurements.
-
-| Official evaluator on the 3,000 public labels | Classification | Lead score | Primary |
-|---|---|---|---|
-| **out-of-fold** (each record predicted by a model that had not seen it) | 0.955 | 0.500 | **0.773** |
-| in-sample (the model was trained on these labels; not an estimate of real performance) | 1.000 | 0.500 | 0.800 |
-
-The honest estimate is therefore **below 0.80**. The lead score comes from a single public incident, which the detector found one week before the naive rule.
-
-**Precision statement.** Precision on held-out weeks 11-13: 98.3% of 417 records we marked actionable truly were; 99.0% of 102 actionable high/critical records.
-
-| Trained on weeks 1-10, tested on weeks 11-13 | Records | Classification score | High/critical caught |
-|---|---|---|---|
-| English | 344 | 0.960 | 56 of 59 |
-| Hinglish | 221 | 0.965 | 41 of 44 |
-| Tamil | 79 | 0.857 | 16 of 18 |
-| Marathi | 90 | 0.921 | 13 of 15 |
-| All | 734 | 0.950 | 126 of 136 |
-
-Tamil and Marathi are weaker and their samples are small. Serious complaints that are not in English always go to a person.
-
-**Detector in 1,440 simulated worlds:** 90% of planted incidents found, lead score 0.585, 1.9 false alerts a week when nothing happened. Large Hyper stores are the weak spot (69% found).
-
-Sources: [`score_oof.json`](FULL_CODE/docs/evidence/score_oof.json), [`score.json`](FULL_CODE/artifacts/score.json), [`validation.json`](FULL_CODE/docs/evidence/validation.json), [`detector_simulation.json`](FULL_CODE/docs/evidence/detector_simulation.json). The website and the briefs read the same files.
-
-## Escalation rule
-
-Escalate a record when it is actionable and rated high or critical (critical: immediate same-day escalation; high: priority 24h owner review). Escalate a store and issue when the H_final detector raises an alert. Records rated high or critical that are not actionable go to a watch list that needs verification: they are always listed but never counted as escalations. The times are a suggested cadence, not company policy.
-
-## Reading a brief
-
-- Trend = change in the issue's share of feedback against last week, in percentage points (pp): up = worse, down = better, flat = less than 0.5 pp either way.
-- A brief is always one page. Its **appendix** lists every escalation and every watch-list record.
-- Records that name no store are in the **Chain-wide: Digital & Online Orders** brief. Every actionable record is in exactly one brief; `FULL_CODE/artifacts/reports/reconciliation.csv` shows the weekly sums.
-- An **incident** joins reports about the same store and issue within 7 days of the first report, from any channel: 32,394 complaint records become 19,065 incidents. Reports without a store stay separate.
-
-## Competition files
-
-| File | Content |
+| If you already have the data | Use this instead of the download step |
 |---|---|
-| `submission/R5_predictions.csv` | 39,769 rows |
-| `submission/R5_emerging_flags.csv` | 12 alerts over 26 weeks, never more than 3 a week, each with at least 2 supporting records |
+| Original organizer ZIP | `python FULL_CODE/prepare.py --pack "/path/to/R5_Voice_of_Store_Engine.zip"` |
+| Extracted pack | Copy the pack's `data/` directory next to this README, then run `python FULL_CODE/prepare.py` |
+| Evaluation only, no Node.js | `python FULL_CODE/prepare.py --download --score-only` or omit `--download` with existing data |
+| Reports and evaluation without the website | `python FULL_CODE/prepare.py --no-web` with existing data |
+
+The six files are `feedback.csv`, `feedback_labels_train.csv`, `store_master.csv`, `issue_taxonomy.csv`, `week_calendar.csv` and `emerging_incidents_train.csv`. Keep the pack's sample predictions separate. If the pack checksum changes, verify the source and use the manual folder option. For a frontend-only rebuild, run `npm --prefix FULL_CODE/web ci` followed by `npm --prefix FULL_CODE/web run build`.
+
+## A two-minute review
+
+1. **Warnings** · Choose **East** and **11–17 May 2026**. Open Kankarbagh, inspect the cited messages and replay the change into the following week. Search for `FB-3VUO4DET` in **Find a store** with all weeks selected.
+2. **What to fix** · Open a priority to see its severity, owner and recommended response. Review uncertain classifications and record corrections locally. Corrections never edit the competition files.
+3. **Reports** · Download the East brief for that week. Its top five issues include quotes, affected stores and trend arrows. The appendix lists every escalation and watch-list item. Each week has five regional briefs and one for records without a store, giving 156 one-page briefs in both HTML and PDF.
+4. **Reports → Ghost Manager** · Inspect a real warning or start a practice incident at Gariahat. The simulation runs on a separate copy. Open the evidence IDs and download the investigation. **This week's report** also offers a weekly action list.
+5. **For judges** · Run the detector for the same week and compare its flags with the dashboard. **Try it** supports a single new complaint, a CSV or a separate dataset.
+
+## Competition interface
+
+The organizer's use-case ID determines the outer filename `ZE26R32_RT05.zip`. The [RT-05 technical specification](https://www.zenith2k26.tech/problem-statements/R5.md) uses **R5** for the three machine-readable files.
+
+| Required file | Contents |
+|---|---|
+| `submission/R5_predictions.csv` | One issue type, severity and actionable bit for each of 39,769 unique feedback IDs |
+| `submission/R5_emerging_flags.csv` | 12 store and issue warnings over 26 weeks, with confidence and supporting IDs |
 | `submission/detector_cmd.txt` | `python FULL_CODE/detect.py --feedback {feedback} --as-of {asof} --out {out}` |
 
-The detector uses only feedback up to that Sunday, 23:59:59. It reads the other files from the folder that contains `feedback.csv`. No date or id is hard-coded. The slowest week takes 16 s here; the limit is 600 s.
-
-## Changing a rule on site
-
-Thresholds, the escalation rule, the trend band, the incident window and the brief limits are in `FULL_CODE/configs/`. A wrong value stops the program with a message that names the file and key. After a change to `detector.json`, run `run_all.py`. After a change to `classifier.json`, run `python FULL_CODE/train_final.py --data data` first. Both make `test_compliance.py` fail until you accept the change with `python FULL_CODE/freeze_hashes.py --write`.
-
-## More checks
+**Test one week offline.** With the CSVs in place and Python dependencies installed, this command writes one IT17 warning for the week beginning 11 May.
 
 ```bash
-python FULL_CODE/tests/test_engine_offline.py
-python FULL_CODE/tests/test_detector_leakage.py --quick
+python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-05-17 --out week.csv
+```
+
+The detector reads reference CSVs from the folder containing the supplied feedback file. **Each week's flags use only feedback through that week's Sunday at 23:59:59.** The classifier uses the permitted public training sample. Each warning cites at least two distinct same-week messages matching the issue and store. When a store ID is missing, its locality must appear in the text to count as evidence. The detector emits up to three flags per week and suppresses repeats for four weeks unless the count doubles. The time limit is 600 seconds per week. No GPU, network, web server or model download is required for this command.
+
+## How the decision is made
+
+```text
+Reviews + ratings + calls + shift notes
+                  |
+    Classify issue, severity and actionability
+                  |
+         Resolve store and owner
+            /                  \
+  Group related reports     Compare weekly volume with expectations
+           |                         |
+  Rank regional issues        Cite evidence for warnings
+            \                       /
+          Briefs, actions and investigations
+```
+
+- **Classification.** Word and character TF-IDF features plus metadata feed three linear support vector machines trained on 3,000 public labels. Policy rules apply severity floors and routing requirements. The engine reads the customer side of call transcripts. Ambiguous cases and safety cues go to human review.
+- **Early warnings.** A store's recent history and the chain rate estimate its expected complaint count at the current feedback volume. The detector combines a moving average for gradual changes, a cumulative test for persistent increases and a Poisson test for sudden spikes. Confidence ranks alerts and is not a calibrated probability.
+- **Priorities and duplicates.** One mention is one feedback entry. Related complaints at the same store about the same issue within seven days of the first are grouped as a possible incident across channels. This turns 32,394 operational records into 19,065 groups. Unresolved stores remain separate. Priority considers severity, spread, growth, volume, warnings and evidence. Every original prediction remains available.
+
+**Escalation and trend rules** as printed by the application
+
+> Escalate a record when it is actionable and rated high or critical (critical: immediate same-day escalation; high: priority 24h owner review). Escalate a store and issue when the H_final detector raises an alert. Records rated high or critical that are not actionable go to a watch list that needs verification: they are always listed but never counted as escalations. The times are a suggested cadence, not company policy.
+
+> Trend = change in the issue's share of feedback against last week, in percentage points (pp): up = worse, down = better, flat = less than 0.5 pp either way.
+
+## Results and limitations
+
+| Public evaluation | Classification | Lead | Primary |
+|---|---:|---:|---:|
+| [Grouped out-of-fold](FULL_CODE/docs/evidence/score_oof.json), identical texts held together across five folds | 0.955 | 0.500 | **0.773** |
+| Submitted predictions, in-sample on the 3,000 training labels | 1.000 | 0.500 | 0.800 |
+
+The official evaluator weights classification at 60% and lead time at 40%. Both rows use the submitted flags. Only one incident is publicly labelled. The public evaluator accepts the evidence for all four warnings in the labelled half. Two match the public incident, giving flag precision of 0.50. The other eight warnings fall outside the public scoring period. The hidden score and true labels for the other half are unknown.
+
+**Precision statement** from the [chronological holdout](FULL_CODE/docs/evidence/validation.json), trained on weeks 1–10 and evaluated on 734 entries from weeks 11–13
+
+> Precision on held-out weeks 11-13: 98.3% of 417 records we marked actionable truly were; 99.0% of 102 actionable high/critical records.
+
+That means **101 of 102 escalated records** were truly actionable. The classifier caught 126 of 136 high or critical cases. The score on this time split was 0.950. Tamil and Marathi had smaller samples and weaker scores (0.857 and 0.921). Large Hyper stores were harder to monitor in [simulations](FULL_CODE/docs/evidence/detector_simulation.json). Grouping can merge unrelated complaints and 7,347 records lack a resolved store. A person must verify the cause before acting.
+
+## Tests and reproduction
+
+After full setup, run these from the project root.
+
+```bash
+python -m pytest FULL_CODE/tests -q
+npm --prefix FULL_CODE/web run lint
 python FULL_CODE/verify.py
 ```
 
-## Build the ZIP
-
-> **TODO before submitting: replace `TEAMID_PLACEHOLDER` with the registered team ID.**
+The suite covers classification, future-data isolation, evidence, reports, API routes, offline investigations and packaging. In a ZIP, the packaging tests inspect the included file manifest. The verification script reruns an alert with networking blocked, shuffled rows, renamed IDs and shifted dates. To invoke the organizer's unchanged evaluator directly, run
 
 ```bash
-python FULL_CODE/package.py --team-id TEAMID_PLACEHOLDER --from-git --require-clean
+python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv --flags submission/R5_emerging_flags.csv --feedback data/feedback.csv --stores data/store_master.csv --incidents data/emerging_incidents_train.csv --out score.json
 ```
 
-This packages the committed files only and leaves out the data, local notes and large tables.
+To **regenerate** all three submitted files in a disposable copy, run `python FULL_CODE/run_all.py --data data --workers 3`. This runs the literal detector command for each week, rebuilds reports and computes both scores. It prints whether any output hash changed. To retrain separately, use `python FULL_CODE/train_final.py --data data --out FULL_CODE/local_state/retrained`. The small team-trained model and its checksum are included under `FULL_CODE/trained_models/` as permitted by R5.
 
-## Documents
+## Code map
 
-- [Compliance audit](FULL_CODE/docs/README_COMPLIANCE_AUDIT.md): each official requirement with its command and output
-- [Requirements matrix](FULL_CODE/docs/REQUIREMENTS_MATRIX.md), including the planned features
-- [Architecture and design decisions](FULL_CODE/docs/ARCHITECTURE.md)
-- [Project status](FULL_CODE/docs/PROJECT_STATUS.md) and [known limits](FULL_CODE/docs/LIMITATIONS.md)
-- [Five-minute demo](FULL_CODE/docs/DEMO.md)
-- [Experiments](FULL_CODE/experiments/README.md)
+| Location | Responsibility |
+|---|---|
+| [vos_classifier](FULL_CODE/vos_classifier/) · [emerging](FULL_CODE/emerging/) | Text features, policy, store resolution, weekly detection and evidence selection |
+| [voice](FULL_CODE/voice/) · [configs](FULL_CODE/configs/) | Incidents, actions, reports, investigation tools and thresholds |
+| [api](FULL_CODE/api/) · [web](FULL_CODE/web/) · [ui](FULL_CODE/ui/) | FastAPI, React/TypeScript, charts and animated replay |
+| [tests](FULL_CODE/tests/) · [experiments](FULL_CODE/experiments/README.md) | Automated checks and model comparisons |
+| [Architecture](FULL_CODE/docs/ARCHITECTURE.md) · [Demo](FULL_CODE/docs/DEMO.md) | Design choices and a longer walkthrough |
 
-The official *Participant Coding Guidelines* were not available to us, so compliance with them is unverified.
+## AI, privacy and attribution
+
+No cloud service participates in official scoring. Copy [the blank template](FULL_CODE/.env.example) to `FULL_CODE/.env` only for optional services. Keep this local dashboard on loopback. Local workflow state lives in `FULL_CODE/local_state/`. Use only trusted datasets and the supplied model.
+
+- **Ghost Manager** uses a local checklist by default. With its own `GHOST_MANAGER_API_KEY`, Gemini Flash-Lite (`gemini-3.5-flash-lite`) selects checks using aggregate results and anonymous references. Python validates citations. A failed request falls back to local analysis.
+- **Ask Zenvo** supports Gemini (`GEMINI_API_KEY`), Claude (`ANTHROPIC_API_KEY`) or local Ollama. A configured cloud provider receives the question and relevant lookup results. **EmailJS** and **Meta WhatsApp Cloud API** require separate accounts and recipient configuration. See [email setup](FULL_CODE/web/README.md) and [WhatsApp setup](FULL_CODE/docs/WHATSAPP_SETUP.md).
+- **Project work and reuse.** Zenvo's classification, detection, routing, reporting and application code form team ZE26R32's RT-05 solution. The organizers supplied the synthetic data, taxonomy, task format and unchanged `evaluate.py`. OpenAI ChatGPT/Codex and Claude Code assisted with design, implementation, tests and documentation. Historical experiments also used an AI-labelled comparison sample, excluded from training and submission. The web client uses Vite, adapted shadcn/ui components and spring animation guidance from d3motion-pro. See [third-party credits and licenses](FULL_CODE/docs/THIRD_PARTY.md).
+
+## Rebuild the archive
+
+From a clean Git checkout run `python FULL_CODE/package.py --team-id ZE26R32 --from-git --require-clean`. Verify the resulting file with `python FULL_CODE/package.py --verify-only ZE26R32_RT05.zip`. There are four root entries — `README.md`, `.gitignore`, `FULL_CODE/` and `submission/`. Data, credentials, local state, dependency folders and generated web and report files stay outside the archive.

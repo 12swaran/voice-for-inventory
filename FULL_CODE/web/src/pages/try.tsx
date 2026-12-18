@@ -10,8 +10,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Field } from "@/components/message-list"
-import { ErrorNote, PageHeader, Section, Stat, UrgencyBadge } from "@/components/shared"
-import { useView, ViewTabs } from "@/components/views"
+import { ErrorNote, PageHeader, Section, Stat, UrgencyBadge, Details } from "@/components/shared"
+import { useView } from "@/hooks/use-view"
+import { ViewTabs } from "@/components/views"
 import { downloadText, get, send, upload, type Option, type Severity } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -74,8 +75,7 @@ export function ComplaintTester() {
             <p className="text-sm"><b>Why this urgency:</b> {r.why_severity}</p>
             <p className="text-sm"><b>Why {r.actionable ? "there is" : "there is no"} clear action:</b> {r.why_actionable}</p>
             {r.check_reason && <p className="rounded-lg bg-soon-soft px-3 py-2 text-sm text-soon"><b>Check this one:</b> {r.check_reason}.</p>}
-            <details className="text-sm [&_summary]:cursor-pointer">
-              <summary className="font-medium text-muted-foreground hover:text-foreground">How the model decided (technical details)</summary>
+            <Details summary="How the model decided (technical details)">
               <div className="mt-3 space-y-2">
                 <p>Words that pushed it towards this problem: {r.words.join(", ") || "none; it relied on spelling patterns and context"}</p>
                 <Table>
@@ -84,7 +84,7 @@ export function ComplaintTester() {
                 </Table>
                 <p className="text-xs text-muted-foreground">Gap between the two best: {r.margin.toFixed(2)} (below {r.review_below.toFixed(2)} asks for a person to check). Scores are not probabilities. Estimated language: {r.language}.</p>
               </div>
-            </details>
+            </Details>
           </CardContent>
         </Card>
       )}

@@ -369,7 +369,10 @@ class DetectorRun(BaseModel):
 @router.post("/lab/detector")
 def detector_run(d: DetectorRun) -> dict:
     m, alerts, tax, _ = base_data()
-    day = pd.Timestamp(d.day)
+    try:
+        day = pd.Timestamp(d.day)
+    except ValueError:
+        raise HTTPException(422, f"{d.day} is not a real date.") from None
     monday = day - pd.Timedelta(days=day.weekday())
     try:
         run = run_detector(dd.active_source_dir(), day.date())
@@ -437,7 +440,10 @@ def commands() -> dict:
     loop = official_command(src / "feedback.csv", "$w", "flags/$w.csv")
     return {"one_week": official_command(src / "feedback.csv", last, "week.csv"),
             "all_weeks": f"for w in {' '.join(weeks[-13:])}; do {loop}; done",
-            "evaluator": "python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv"}
+            "evaluator": ("python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv "
+                          "--truth data/feedback_labels_train.csv --flags submission/R5_emerging_flags.csv "
+                          "--feedback data/feedback.csv --stores data/store_master.csv "
+                          "--incidents data/emerging_incidents_train.csv --out FULL_CODE/artifacts/score.json")}
 
 
 PRIORITY_FORMULA = ("100 * max_severity + 10 * ((mean_severity_rank - 1) / 3) + 15 * actionable_frac + min(15, 5 * ln(1 + complaints)) "

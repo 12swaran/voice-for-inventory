@@ -1,12 +1,13 @@
 import type { ReactNode } from "react"
-import { AlertCircle, ArrowDownRight, ArrowUpRight, Minus } from "lucide-react"
+import { AlertCircle, ArrowDownRight, ArrowUpRight, ChevronRight, Minus } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSpring } from "@/lib/motion"
 import type { Severity } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
-export const URGENCY: Record<Severity, { label: string; cls: string; dot: string }> = {
+const URGENCY: Record<Severity, { label: string; cls: string; dot: string }> = {
   critical: { label: "Fix today", cls: "bg-urgent-soft text-urgent ring-urgent/25", dot: "bg-urgent" },
   high: { label: "Fix within a day", cls: "bg-soon-soft text-soon ring-soon/25", dot: "bg-soon" },
   medium: { label: "Fix this week", cls: "bg-week-soft text-week ring-week/20", dot: "bg-week" },
@@ -34,22 +35,13 @@ export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?
 
 /** A number that counts up when it first appears and springs to its new value when it changes. */
 export function CountUp({ value, className, format = (n) => Math.round(n).toLocaleString() }: { value: number; className?: string; format?: (n: number) => string }) {
-  const shown = useSpring(value, "soft")
+  const shown = useSpring(value, "count")
   return (
-    <span className={cn("num", className)} aria-label={format(value)}>
+    <span className={cn("num", className)}>
+      <span className="sr-only">{format(value)}</span>
       <span aria-hidden>{format(shown)}</span>
     </span>
   )
-}
-
-export function plural(n: number, word: string, many?: string) {
-  return `${n.toLocaleString()} ${n === 1 ? word : (many ?? word + "s")}`
-}
-
-export function when(iso: string, withTime = true) {
-  const d = new Date(iso)
-  const day = d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
-  return withTime ? `${day}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : day
 }
 
 export function Change({ text, direction }: { text: string; direction: "up" | "down" | "flat" }) {
@@ -86,8 +78,8 @@ export function Section({ title, description, action, children, className, conte
   return (
     <Card className={cn("gap-4", className)}>
       {(title || action) && (
-        <CardHeader className="flex flex-row items-start justify-between gap-3">
-          <div className="space-y-1">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1 space-y-1">
             {title && <CardTitle className="text-base font-semibold">{title}</CardTitle>}
             {description && <CardDescription className="leading-relaxed">{description}</CardDescription>}
           </div>
@@ -146,11 +138,22 @@ export function Stat({ label, value, note, tone, format }: {
   )
 }
 
-/** Plain-words definitions, shown where a word might be new. */
-export const WORDS: Record<string, string> = {
-  Message: "Anything a customer or staff member wrote: a review, an app rating, a call to the help line or a shift note.",
-  Complaint: "A message about something a store team can fix.",
-  Urgent: "Someone could get hurt or sick, like expired food, pests or a wet floor. Deal with it today.",
-  Warning: "One store suddenly gets many more complaints about the same thing than it normally does.",
-  Region: "A group of stores. Messages that name no store, like most online orders, are under Online orders (no store).",
+/** The circled rank used by every ranked list. */
+export function Rank({ n, className }: { n: number; className?: string }) {
+  return <span className={cn("num grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground", className)}>{n}</span>
+}
+
+/** A quiet "show more" toggle for technical detail, with the same animation as every other panel. */
+export function Details({ summary, children, className, boxed }: { summary: ReactNode; children: ReactNode; className?: string; boxed?: boolean }) {
+  return (
+    <Collapsible className={cn("group/d text-sm", boxed && "rounded-lg border px-3 py-2", className)}>
+      <CollapsibleTrigger className="flex items-center gap-1 rounded-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronRight className="size-3.5 transition-transform duration-200 group-data-[open]/d:rotate-90" aria-hidden />
+        {summary}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="panel-height">
+        <div className="pt-2">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
 }

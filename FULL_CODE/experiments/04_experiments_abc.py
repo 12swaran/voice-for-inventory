@@ -11,7 +11,6 @@ Outputs: results/abc_results.json, results/val_predictions/<exp>.csv
 """
 from __future__ import annotations
 
-import itertools
 import sys
 import time
 from pathlib import Path

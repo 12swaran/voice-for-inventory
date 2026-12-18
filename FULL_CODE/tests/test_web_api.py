@@ -207,3 +207,44 @@ def test_ghost_manager_practice_incident(client):
     done = wait_for(client, f"/ghost/job/{job['id']}")
     assert done["report"] and done["report"]["simulated"] and done["detected"]
     assert client.request("DELETE", f"/api/ghost/demo/{job['id']}").json() == {"ok": True}
+
+
+def test_bad_dates_are_refused_in_plain_words_not_a_crash(client):
+    for path, params in [("/home", {"week": "garbage"}), ("/email/preview", {"week": "bad"}),
+                         ("/messages", {"week": WEEK, "when": "range", "start": "bad", "end": "2026-05-20"}),
+                         ("/messages", {"week": WEEK, "when": "range", "start": "2026-05-20", "end": "2026-05-01"})]:
+        r = client.get(f"/api{path}", params=params)
+        assert r.status_code == 422 and isinstance(r.json()["detail"], str), (path, r.text[:200])
+    r = client.post("/api/lab/detector", json={"day": "2026-13-45"})
+    assert r.status_code == 422 and "not a real date" in r.json()["detail"]
+    ok = get(client, "/messages", week=WEEK, when="range", start="2026-05-01", end="2026-05-20")
+    assert ok["total"] > 0
+
+
+def test_csv_cells_never_run_as_spreadsheet_formulas():
+    from api.dashboard import safe_csv
+    text = safe_csv(pd.DataFrame({"text": ["=HYPERLINK(\"x\")", "+1", "-2", "@SUM(A1)", "fine"], "n": [1, 2, 3, 4, 5]}))
+    cells = [line.split(",")[0].strip('"') for line in text.splitlines()[1:]]
+    assert cells == ["'=HYPERLINK(\"\"x\"\")", "'+1", "'-2", "'@SUM(A1)", "fine"]
+
+
+def test_messages_without_a_store_have_one_name(client):
+    d = get(client, "/compare", week=WEEK)
+    names = [r["region"] for r in d["by_region"]]
+    assert "Store not identified" not in names
+    assert names[-1] == "Online orders (no store)" or "Online orders (no store)" not in names
+
+
+def test_weekly_actions_follow_scope_and_keep_store_warnings(client):
+    east = get(client, "/reports", week=WEEK, scope="East")
+    plan = east["actions"]
+    assert [a["problem_id"] for a in plan[:5]] == [p["problem_id"] for p in east["ranked"]]
+    warning = next(a for a in plan if a["problem_id"] == "IT17")
+    assert "Kankarbagh" in warning["follow_up"] and warning["verification"]
+    for a in plan:
+        assert a["team"] and a["step"] and a["quote"]["id"]
+        assert WEEK <= a["quote"]["when"][:10] <= "2026-05-24"
+    early = get(client, "/reports", week="2026-03-30", scope="East")["actions"]
+    assert early and all(a["previous"] is None and not a["warnings"] for a in early)
+    online = get(client, "/reports", week=WEEK, scope="Chain-wide")["actions"]
+    assert online and all(a["stores"] == 0 and "chain level" in a["where"] for a in online)

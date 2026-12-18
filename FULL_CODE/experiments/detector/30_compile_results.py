@@ -7,7 +7,6 @@ import json
 import time
 import tracemalloc
 
-import numpy as np
 import pandas as pd
 
 from _common import RESULTS, master_and_cube

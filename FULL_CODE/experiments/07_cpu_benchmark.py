@@ -27,7 +27,6 @@ def peak_mb() -> float:
 
 def one(scenario: str, n: int, threads: int, batch: int, maxlen: int) -> dict:
     t_start = time.perf_counter()
-    import numpy as np
     import pandas as pd
     t_imp = time.perf_counter() - t_start
     data = ROOT / "data"
@@ -43,7 +42,7 @@ def one(scenario: str, n: int, threads: int, batch: int, maxlen: int) -> dict:
         e = E5Embedder(backend=be, threads=threads, batch_size=batch, max_len=maxlen)
         r["model_load_s"] = round(e.load_seconds, 2)
         t = time.perf_counter()
-        X = e.encode(rows.text.tolist())
+        _embeddings = e.encode(rows.text.tolist())
         r["embed_s"] = round(time.perf_counter() - t, 2)
         r["records_per_s"] = round(len(rows) / r["embed_s"], 1)
         f = {"onnx-int8": "onnx/model_quantized.onnx", "onnx-fp32": "onnx/model.onnx", "st": "model.safetensors"}[be]
@@ -57,7 +56,7 @@ def one(scenario: str, n: int, threads: int, batch: int, maxlen: int) -> dict:
         pipe = ClassifierPipeline.train(data, cfg)
         r["train_s"] = round(time.perf_counter() - t, 2)
         t = time.perf_counter()
-        out = pipe.classify(rows, data)
+        _output = pipe.classify(rows, data)
         r["classify_s"] = round(time.perf_counter() - t, 2)
         r["records_per_s"] = round(len(rows) / r["classify_s"], 1)
         p = ROOT / "work" / f"bench_{scenario}.joblib"
@@ -69,7 +68,7 @@ def one(scenario: str, n: int, threads: int, batch: int, maxlen: int) -> dict:
         pipe = ClassifierPipeline.load(ROOT / "FULL_CODE" / "trained_models" / "vos_tfidf_v1.joblib")
         r["model_load_s"] = round(time.perf_counter() - t, 2)
         t = time.perf_counter()
-        out = pipe.classify(rows, data)
+        _output = pipe.classify(rows, data)
         r["classify_s"] = round(time.perf_counter() - t, 2)
         r["records_per_s"] = round(len(rows) / r["classify_s"], 1)
     r["peak_ram_mb"] = peak_mb()

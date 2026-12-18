@@ -1,9 +1,11 @@
+import { useState } from "react"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
-import { Check, ChevronDown, Download, Loader2, RotateCw, ScanSearch } from "lucide-react"
+import { Check, ChevronDown, Download, Loader2, Play, RotateCcw, RotateCw, ScanSearch } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { WeekBars } from "@/components/charts"
-import { when } from "@/components/shared"
+import { when } from "@/lib/format"
+import { Details, ErrorNote, Section, Loading } from "@/components/shared"
 import { get, href, send } from "@/lib/api"
 import { useScope } from "@/lib/scope"
 import { cn } from "@/lib/utils"
@@ -25,7 +27,7 @@ export type GhostJob = {
 
 const CHANNEL: Record<string, string> = { in_app: "App", call_centre_ticket: "Customer call", online_review: "Review", staff_shift_note: "Shift note" }
 
-export function useGhostJob(initial: GhostJob) {
+function useGhostJob(initial: GhostJob) {
   return useQuery({
     queryKey: ["ghost-job", initial.id],
     queryFn: () => get<GhostJob>(`/ghost/job/${initial.id}`),
@@ -80,8 +82,7 @@ export function GhostReport({ r, jobId, tools = {} }: { r: Report; jobId: string
           <p className="mt-1 text-sm">{action}.</p>
         </div>
       </div>
-      <details className="group rounded-lg border px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium">The {ordered.length} original messages</summary>
+      <Details boxed summary={<>The {ordered.length} original messages</>}>
         <ul className="mt-2 space-y-2">
           {ordered.map((e) => (
             <li key={e.id} className="rounded-md bg-muted/50 px-3 py-2 text-sm">
@@ -90,9 +91,8 @@ export function GhostReport({ r, jobId, tools = {} }: { r: Report; jobId: string
             </li>
           ))}
         </ul>
-      </details>
-      <details className="rounded-lg border px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium">What it checked ({r.steps.length} checks)</summary>
+      </Details>
+      <Details boxed summary={<>What it checked ({r.steps.length} checks)</>}>
         <div className="mt-2 space-y-2">
           <Steps items={r.steps.map((s) => ({ label: tools[s.tool] ?? s.tool, finding: s.finding }))} />
           <p className="text-xs leading-relaxed text-muted-foreground">
@@ -100,7 +100,7 @@ export function GhostReport({ r, jobId, tools = {} }: { r: Report; jobId: string
             A dash on the chart means no messages from the store that week. {r.verification} {r.reason}
           </p>
         </div>
-      </details>
+      </Details>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" render={<a href={href(`/ghost/job/${jobId}/download`, { kind: "html" })} download />}><Download />Download this check</Button>
         <Button variant="ghost" size="sm" render={<a href={href(`/ghost/job/${jobId}/download`, { kind: "json" })} download />}>JSON</Button>
@@ -159,7 +159,7 @@ function GhostCard({ initial, open }: { initial: GhostJob; open: boolean }) {
   )
 }
 
-/** Ghost Manager's look into this week's warnings (or one past warning). Shows nothing when there are none. */
+/** Ghost Manager's look into this week's warnings (or one past warning). Explains when no warnings match. */
 export function GhostPanel({ warningKey, openFirst = true }: { warningKey?: string; openFirst?: boolean }) {
   const { week, region } = useScope()
   const q = useQuery({
@@ -167,10 +167,44 @@ export function GhostPanel({ warningKey, openFirst = true }: { warningKey?: stri
     queryFn: () => get<{ jobs: GhostJob[] }>("/ghost", { week, region, key: warningKey }),
     enabled: !!week,
   })
-  if (!q.data?.jobs.length) return null
+  if (q.isError) return <ErrorNote error={q.error} />
+  if (!q.data) return <Loading rows={2} />
+  if (!q.data.jobs.length) return <p className="text-sm text-muted-foreground">No warnings for this week and region. Choose another week to see its investigations.</p>
   return (
     <div className="space-y-2">
       {q.data.jobs.map((j, i) => <GhostCard key={j.id} initial={j} open={openFirst && i === 0} />)}
+    </div>
+  )
+}
+
+function GhostDemoRun({ initial, onReset }: { initial: GhostJob; onReset: () => void }) {
+  const job = useGhostJob(initial).data
+  return (
+    <Section title={job.pending ? "The practice incident is running" : "Ghost Manager's report"} description={job.detected === false && !job.pending ? "The warning finder did not raise a warning for the practice incident." : undefined}
+      action={<Button variant="outline" size="sm" onClick={onReset}><RotateCcw />Reset</Button>}>
+      <GhostLive job={job} />
+    </Section>
+  )
+}
+
+export function GhostDemo() {
+  const client = useQueryClient()
+  const info = useQuery({ queryKey: ["ghost-demo"], queryFn: () => get<{ store: string; gemini: boolean }>("/ghost/demo") })
+  const [job, setJob] = useState<GhostJob | null>(null)
+  const start = useMutation({ mutationFn: () => send<GhostJob>("/ghost/demo"), onSuccess: (j) => { client.setQueryData(["ghost-job", j.id], j); setJob(j) } })
+  const reset = () => { if (job) void send(`/ghost/demo/${job.id}`, undefined, "DELETE"); setJob(null) }
+  return (
+    <div className="space-y-5">
+      <Section title="Practice incident" description={`Try a fridge breakdown at ${info.data?.store ?? "a practice store"} on a separate copy of the original data. Six reviews and six shift notes go through the real classifier and warning finder, then Ghost Manager looks into the warning the way it does for real ones.`}>
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">{info.data?.gemini
+            ? "Gemini receives summary counts, topic labels and anonymous references. The original messages stay on this computer."
+            : "Offline checks are used. Add GHOST_MANAGER_API_KEY to the private .env file to use Gemini."}</p>
+          {!job && <Button size="lg" onClick={() => start.mutate()} disabled={start.isPending}>{start.isPending ? <Loader2 className="animate-spin" /> : <Play />}Start a practice incident</Button>}
+          {start.isError && <ErrorNote error={start.error} />}
+        </div>
+      </Section>
+      {job && <GhostDemoRun key={job.id} initial={job} onReset={reset} />}
     </div>
   )
 }

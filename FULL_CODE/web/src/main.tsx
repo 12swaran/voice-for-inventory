@@ -4,7 +4,7 @@ import { BrowserRouter } from "react-router"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ThemeProvider } from "next-themes"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { ScopeProvider } from "@/lib/scope"
+import { ScopeProvider } from "@/components/scope-provider"
 import App from "./App"
 import "./index.css"
 

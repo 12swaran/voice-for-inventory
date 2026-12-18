@@ -1,6 +1,4 @@
 """Regressions for the weekly briefing, cross-week search and official command."""
-from datetime import date
-import re
 from pathlib import Path
 from types import SimpleNamespace
 

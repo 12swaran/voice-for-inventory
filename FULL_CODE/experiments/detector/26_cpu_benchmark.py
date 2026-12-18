@@ -38,7 +38,6 @@ def run(feedback: Path, asof: str, out: Path, offline=False):
                f"runpy.run_path({script!r}, run_name='__main__')"]
     env = {**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
     t = time.perf_counter()
-    cpu0 = psutil.cpu_times()
     p = psutil.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     peak = 0
     while p.poll() is None:

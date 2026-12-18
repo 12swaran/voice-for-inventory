@@ -23,7 +23,6 @@ from _common import DATA, FULL_CODE, master_and_cube
 from _simrun import aggregate, make_worlds, run
 from emerging.config import FINAL_CONFIG
 from emerging.cube import STAFF_CHANNEL
-from emerging.simulate import real_background
 
 OUT = FULL_CODE / "docs" / "evidence"
 refs, fb, pred, m, cube = master_and_cube()

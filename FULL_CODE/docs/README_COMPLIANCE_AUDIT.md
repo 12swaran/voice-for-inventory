@@ -1,4 +1,6 @@
-# README compliance audit
+# Historical validation and release checks
+
+Team ZE26R32 submits `ZE26R32_RT05.zip`. The numbers below are a historical snapshot. For the current source-only build, use the [root README](../../README.md).
 
 Run on 17 December 2026 in a fresh `git clone` of a temporary copy of this project, with only the six official CSV files in `data/` and a new virtual environment. macOS, Apple M5, 24 GB, Python 3.14.10. **Not tested: Windows and Python 3.12.**
 
@@ -37,8 +39,8 @@ The two independent checkers (predictions and alerts, weekly replay) came with t
 | F2 Build | PASS | `python FULL_CODE/build.py --data data --no-submission` | `'flags': 12, 'valid_flags': 12, 'build_seconds': 65.686` | `FULL_CODE/artifacts/build_audit.json` |
 | F3 Website and API start | PASS | `python FULL_CODE/dashboard.py; python FULL_CODE/api/main.py` | `200` from the health check<br>`2026-12-17 23:14:12,979 GET /weeks 200 2.9 ms`<br>`2026-12-17 23:14:13,029 POST /classify 200 39.7 ms` | `FULL_CODE/web/dist/index.html`, `FULL_CODE/api/main.py` |
 | F4 One command | PASS | `python FULL_CODE/run_all.py --data data --workers 3` | `[1/5] submission files, week by week: ok in 91 s`<br>`[2/5] artifacts and briefs: ok in 66 s`<br>`[3/5] reproducibility checks: ok in 9 s`<br>`[4/5] official evaluator, in-sample: ok in 1 s`<br>`[5/5] official evaluator, out-of-fold: ok in 17 s`<br>`R5_predictions.csv: unchanged  sha256 8136076495f9c295`<br>`R5_emerging_flags.csv: unchanged  sha256 418b723666f707d9`<br>`detector_cmd.txt: unchanged  sha256 32d145bbb821b600`<br>`Finished in 185 s` | `FULL_CODE/run_all.py` |
-| F5 ZIP | PASS, team ID missing | `python FULL_CODE/package.py --team-id TEAMID_PLACEHOLDER --from-git --require-clean; then --verify-only` | `"ok": true`; top level: .gitignore, README.md, submission, FULL_CODE | `FULL_CODE/package.py` |
-| F6 Participant Coding Guidelines | **Not verified** |  | The document was not available |  |
+| F5 ZIP | Source archive | `python FULL_CODE/package.py --team-id ZE26R32 --from-git --require-clean; then --verify-only` | `"ok": true`; top level: .gitignore, README.md, submission, FULL_CODE | `FULL_CODE/package.py` |
+| F6 Participant Coding Guidelines | Participant guide excerpts | See root README | Setup, tests, architecture, dependencies, AI disclosure and limitations |  |
 
 ## E. Before and after
 

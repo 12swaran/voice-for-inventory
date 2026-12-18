@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RESULTS, EmbStore, Timer, eval_slices, jdump, load_prepared, load_taxonomy, splits  # noqa: E402

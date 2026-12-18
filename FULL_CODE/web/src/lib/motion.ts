@@ -6,6 +6,8 @@ export const SPRINGS = {
   settle: { stiffness: 280, damping: 22 },
   soft: { stiffness: 260, damping: 24 },
   fade: { stiffness: 420, damping: 32 },
+  // Critically damped (damping = 2·√stiffness): a number never passes its true value on the way there.
+  count: { stiffness: 170, damping: 26.1 },
 } as const
 
 type Preset = keyof typeof SPRINGS
@@ -22,7 +24,6 @@ export function useSpring(target: number, preset: Preset = "soft", from = 0): nu
   useEffect(() => {
     if (prefersReducedMotion()) {
       state.current = { x: target, v: 0 }
-      setValue(target)
       return
     }
     const { stiffness, damping } = SPRINGS[preset]
@@ -48,5 +49,5 @@ export function useSpring(target: number, preset: Preset = "soft", from = 0): nu
     return () => cancelAnimationFrame(frame)
   }, [target, preset])
 
-  return value
+  return prefersReducedMotion() ? target : value
 }

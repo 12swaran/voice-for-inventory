@@ -3,10 +3,10 @@ import { ArrowRight, BookOpen, ChevronDown, FileText, Search, Siren, TriangleAle
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { RankBars, WeekBars } from "@/components/charts"
-import { GhostPanel } from "@/components/ghost"
-import { Change, CountUp, Empty, ErrorNote, Loading, Section, UrgencyBadge, WORDS, plural, when } from "@/components/shared"
-import type { Problem, WeekPoint } from "@/lib/api"
+import { AreaTrend, RankBars, UrgencyMix, WeekBars } from "@/components/charts"
+import { WORDS, plural, when } from "@/lib/format"
+import { Change, CountUp, Empty, ErrorNote, Loading, Rank, Section, UrgencyBadge } from "@/components/shared"
+import type { Problem, Severity, WeekPoint } from "@/lib/api"
 import { useScoped } from "@/lib/scope"
 import { cn } from "@/lib/utils"
 
@@ -18,6 +18,35 @@ type Home = {
   biggest_change: { text: string; problem: string | null; more: number }
   latest_urgent: { id: string; problem: string; text: string; store: string; when: string }[]
   where: { by: "region" | "store"; rows: { name: string; count: number }[] }
+}
+
+type Trend = {
+  trend: { label: string; messages: number; selected: boolean }[]
+  by_region: Record<string, string | number>[]
+}
+
+/** The weeks so far, and how urgent this week's messages were. Shares its data with Reports → Compare regions. */
+function Overview() {
+  const q = useScoped<Trend>("compare", "/compare")
+  if (q.isError) return null
+  if (!q.data) return <Loading rows={1} className="[&>*]:h-56" />
+  const { trend, by_region } = q.data
+  const counts = Object.fromEntries((["critical", "high", "medium", "low"] as Severity[])
+    .map((k) => [k, by_region.reduce((a, r) => a + Number(r[k] ?? 0), 0)])) as Record<Severity, number>
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <Section title="Messages each week" description="Every message from customers and staff. The dashed line is the week you picked." className="lg:col-span-2">
+        <AreaTrend data={trend} dataKey="messages" label="Messages" selected={trend.find((t) => t.selected)?.label} />
+      </Section>
+      <Section title="How urgent this week" description="Every message this week, by how soon it needs someone.">
+        <p className="mb-4 text-sm text-muted-foreground">
+          <CountUp value={counts.critical + counts.high} className="block text-3xl font-bold tracking-tight text-foreground" />
+          need someone within a day
+        </p>
+        <UrgencyMix counts={counts} />
+      </Section>
+    </div>
+  )
 }
 
 const DOT = { red: "bg-urgent text-urgent breathe", amber: "bg-soon text-soon", green: "bg-calm text-calm" }
@@ -85,7 +114,7 @@ function FixFirst({ d }: { d: Home }) {
         <ol className="divide-y">
           {d.problems.map((p) => (
             <li key={p.problem_id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3.5 first:pt-0 last:pb-0">
-              <span className="num grid size-8 shrink-0 place-items-center rounded-full bg-muted text-sm font-bold text-muted-foreground">{p.rank}</span>
+              <Rank n={p.rank} />
               <div className="min-w-0 flex-1 basis-60 space-y-0.5">
                 <p className="font-semibold leading-snug">{p.problem}</p>
                 <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground/75">{p.team}:</span> {p.step}</p>
@@ -111,7 +140,7 @@ export default function HomePage() {
   return (
     <>
       <Hero d={d} />
-      <GhostPanel openFirst={false} />
+      <Overview />
       <div className="grid gap-6 lg:grid-cols-3">
         <FixFirst d={d} />
         <div className="space-y-6">
