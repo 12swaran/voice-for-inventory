@@ -19,6 +19,22 @@ Everything that produces the submission runs **offline on a laptop CPU**: no GPU
 | A precision statement | 101 of 102 escalated records were truly actionable on held-out weeks | [Results](#results) |
 | Stretch: de-duplicate one incident reported in several channels | Same store, same issue, within 7 days → one incident group (32,394 operational records → 19,065 groups) | [How it works](#how-it-works) |
 
+**Every core requirement of the RT-05 brief is implemented and verified**: the labels, routing with a stated escalation rule, causal emerging-issue detection with evidence, the runnable detector command, the weekly regional briefs, the evaluator score and the precision statement, plus the stretch goal of de-duplicating incidents across channels.
+
+### Beyond the brief
+
+On top of the core, Zenvo adds features that take the weekly findings to the people who act on them. All of them are optional and off by default, and none of them affects the submission files or the detector.
+
+| Extra feature | What it does |
+|---|---|
+| **WhatsApp briefings** (SAFFRON Dispatch) | Sends each owner a weekly briefing over the Meta WhatsApp Cloud API. Recipients reply with buttons to acknowledge, ask for evidence, ask for help or report a fix, and voice notes are supported. Demo mode sends only to one authorised number |
+| **Email the teams** | **Reports → Email the teams** sends each owning team (Store Ops, HR, Supply Chain, Merchandising, Digital) its own problems for the week with a team PDF attached, through EmailJS, only after a person previews and confirms. A sent log prevents duplicate sends |
+| **Ghost Manager** | Investigates a warning step by step and checks every citation against the data. A practice mode plants 12 simulated messages in memory and shows a warning only if the real detector raises one |
+| **Ask Zenvo** | Answers plain-language questions about the week's feedback, offline by default, or with Gemini, Claude or a local Ollama model |
+| **Try it** | Classifies a single complaint, an uploaded CSV or a whole new dataset, and lets a reviewer load the evaluator's own data into the website |
+| **Human corrections** | Reviewers can correct a label. Corrections are saved on this computer and never edit the competition files |
+| **PDF and HTML briefs, animated replay** | Every regional brief downloads as PDF or HTML, and an animated replay shows how an incident grew week by week |
+
 ## Results
 
 | Public evaluation with the official `evaluate.py` | Classification | Lead | Primary |
