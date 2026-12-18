@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import zipfile
 
@@ -23,6 +24,7 @@ if str(BASE) not in sys.path:
     sys.path.insert(0, str(BASE))
 
 from voice.actions import STEPS, get_action_details
+from voice.assistant import AskContext, ask as ask_zenvo, available_providers
 from voice.backend import aggregate, build, problem_groups, summary
 from voice.datasets import (
     REQUIRED_FILES,
@@ -75,6 +77,7 @@ _WIDGET_PREFIXES_TO_CLEAR = (
     "rev_",
     "exp_",
     "dl_",
+    "ask_",
 )
 _WIDGET_KEYS_TO_CLEAR = (
     "report_week",
@@ -173,6 +176,7 @@ def _activate_dataset(meta: dict) -> None:
 
 PAGES = [
     "Overview",
+    "Ask",
     "Action centre",
     "Emerging issues",
     "Explore",
@@ -183,6 +187,7 @@ PAGES = [
 # The page keys above stay fixed (tests and saved links use them); people see these names instead.
 PAGE_LABELS = {
     "Overview": "Home",
+    "Ask": "Ask Zenvo",
     "Action centre": "What to fix",
     "Emerging issues": "Warnings",
     "Explore": "Find a store",
@@ -192,6 +197,7 @@ PAGE_LABELS = {
 }
 PAGE_ICONS = {
     "Overview": ":material/home:",
+    "Ask": ":material/forum:",
     "Action centre": ":material/build:",
     "Emerging issues": ":material/campaign:",
     "Explore": ":material/storefront:",
@@ -201,6 +207,7 @@ PAGE_ICONS = {
 }
 PAGE_HELP = {
     "Overview": "The week in one look.",
+    "Ask": "Ask a question in your own words and get an answer from the customer messages.",
     "Action centre": "Every problem customers reported, the team that should fix it, and what they should do. The most serious come first.",
     "Emerging issues": "A warning means one store suddenly gets many more complaints about the same thing than usual.",
     "Explore": "Pick one store to see its complaints, or search every customer message.",
@@ -2360,6 +2367,140 @@ def page_lab(m: pd.DataFrame, alerts_all: pd.DataFrame, week: pd.Timestamp, tax:
         page_method(total_rows=len(m))
 
 
+# ==============================================================================
+# Ask Zenvo: questions in plain words, answered by an online AI (Gemini by default) from the local data
+# ==============================================================================
+ASK_EXAMPLES = [
+    "What should I fix first this week?",
+    "What is going wrong at Saffron Express Baner?",
+    "Which region has the most urgent complaints?",
+    "Are hygiene complaints getting worse?",
+]
+ASK_ERRORS = {
+    "not_set_up": "Ask Zenvo is not connected to an AI on this computer yet. Whoever set up the website should "
+                  "create a free key at aistudio.google.com and paste it after `GEMINI_API_KEY=` in the private "
+                  "file `FULL_CODE/.env`, then ask again.",
+    "bad_key": "The AI service refused the key on this computer. Check the `GEMINI_API_KEY` line in the private "
+               "file `FULL_CODE/.env`: it must be copied exactly and not deleted in Google AI Studio.",
+    "no_internet": "Ask Zenvo needs the internet and could not reach the AI service. Check the connection and try "
+                   "again. The rest of the website still works without the internet.",
+    "busy": "Too many questions in the last minute. Wait a minute and ask again.",
+    "limit": "The free limit of questions for today is used up. It resets tomorrow. Saved answers to questions "
+             "asked before still work.",
+    "refused": "The AI would not answer that. Try asking about stores, problems, warnings or messages.",
+    "failed": "Something went wrong while asking the AI. Try again.",
+}
+ASK_SENT_TO = {"Gemini": "Google (Gemini)", "Claude": "Anthropic (Claude)"}
+SPEAKER_SVG = ('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/>'
+               '<path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>')
+
+
+def _speech_text(text: str) -> str:
+    """The answer without markdown marks, for reading aloud."""
+    text = re.sub(r"[*_`#>]+", "", text)
+    return re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
+
+
+def read_aloud_html(text: str) -> str:
+    """A button that reads the answer with the browser's own voice. Pressing it again stops."""
+    words = escape(json.dumps(_speech_text(text)), quote=True)
+    script = ("var s=window.speechSynthesis;if(!s){this.textContent='Your browser cannot read aloud';return;}"
+              "if(s.speaking){s.cancel();return;}"
+              f"var u=new SpeechSynthesisUtterance({words});var vs=s.getVoices();"
+              "var v=vs.find(function(x){return x.localService&&x.lang==='en-IN'})||"
+              "vs.find(function(x){return x.localService&&x.lang.indexOf('en')===0});"
+              "if(v){u.voice=v;}s.speak(u);")
+    return f'<button type="button" class="k-speak" onclick="{script}">{SPEAKER_SVG}<span>Read aloud</span></button>'
+
+
+def _ask_reply(turn: dict, m: pd.DataFrame, tax: pd.DataFrame, i: int) -> None:
+    if turn.get("error"):
+        st.warning(ASK_ERRORS.get(turn["error"], ASK_ERRORS["failed"]), icon=":material/cloud_off:")
+        return
+    st.markdown(turn["text"])
+    st.html(read_aloud_html(turn["text"]), unsafe_allow_javascript=True)
+    if turn.get("note"):
+        st.caption(turn["note"])
+    elif turn.get("saved"):
+        st.caption("Same question as before, so the saved answer is shown.")
+    ids = turn.get("evidence") or []
+    if not ids:
+        return
+    found = m[m["feedback_id"].isin(ids)].set_index("feedback_id").loc[[x for x in ids if x in set(m["feedback_id"])]].reset_index()
+    if found.empty:
+        return
+    st.caption(f"The answer comes from {_plural(len(found), 'customer message')}. The most urgent:")
+    top = found.assign(rank=found["severity"].map({"critical": 0, "high": 1, "medium": 2, "low": 3})).sort_values("rank").head(3)
+    st.html('<div class="k-wrap"><div class="k-inbox">' + "".join(message_item_html(r) for _, r in top.iterrows()) + "</div></div>")
+    if len(found) > len(top):
+        with st.expander(f"See all {len(found):,} messages"):
+            render_messages(found, tax, key=f"ask_ev_{i}")
+
+
+def _ask_pick(question: str) -> None:
+    st.session_state["ask_pending"] = question
+
+
+def _ask_clear() -> None:
+    st.session_state["ask_history"] = []
+
+
+def page_ask(m: pd.DataFrame, alerts_all: pd.DataFrame, week: pd.Timestamp, region: str, tax: pd.DataFrame) -> None:
+    history = st.session_state.setdefault("ask_history", [])
+    typed = st.chat_input("Ask about a store, a problem or a warning", key="ask_input")
+    question = (typed or st.session_state.pop("ask_pending", None) or "").strip()
+
+    if not history and not question:
+        st.html(
+            '<div class="k-wrap"><div class="k-card k-ask-intro"><b>Ask in your own words.</b>'
+            '<p class="k-muted">Zenvo looks the answer up in the customer messages, then shows you the messages it used, '
+            "so you can check it. It answers for the region and week chosen at the top unless you name others.</p></div></div>"
+        )
+        st.caption("Try one of these:")
+        cols = st.columns(2)
+        for n, example in enumerate(ASK_EXAMPLES):
+            cols[n % 2].button(example, key=f"ask_example_{n}", width="stretch", on_click=_ask_pick, args=(example,),
+                               icon=":material/chat_bubble:")
+
+    for i, turn in enumerate(history):
+        with st.chat_message(turn["role"], avatar=":material/person:" if turn["role"] == "user" else ":material/forum:"):
+            if turn["role"] == "user":
+                st.markdown(turn["text"])
+            else:
+                _ask_reply(turn, m, tax, i)
+
+    if question:
+        with st.chat_message("user", avatar=":material/person:"):
+            st.markdown(question)
+        earlier = []                            # the last six answered questions, so follow-ups make sense
+        for asked, answered in zip(history[0::2], history[1::2]):
+            if not answered.get("error"):
+                earlier += [{"role": "user", "content": asked["text"]}, {"role": "assistant", "content": answered["text"]}]
+        earlier = earlier[-12:]
+        data_id = str(pd.util.hash_pandas_object(
+            m[["feedback_id", "issue_type_id", "severity", "store_id_resolved"]], index=False).sum())
+        ctx = AskContext(m=m, alerts=alerts_all, week=pd.Timestamp(week), region=region, data_id=data_id)
+        with st.chat_message("assistant", avatar=":material/forum:"):
+            with st.spinner("Looking through the messages..."):
+                reply = ask_zenvo(question, earlier, ctx, providers=st.session_state.get("ask_providers"))
+            turn = {"role": "assistant", "text": reply.text, "evidence": reply.evidence, "error": reply.error,
+                    "note": reply.note, "saved": reply.saved}
+            _ask_reply(turn, m, tax, len(history) + 1)
+        history.extend([{"role": "user", "text": question}, turn])
+
+    if history:
+        st.button("Start a new chat", key="ask_clear", on_click=_ask_clear, icon=":material/refresh:")
+    chain = st.session_state.get("ask_providers")
+    chain = available_providers() if chain is None else chain
+    online = [ASK_SENT_TO[p.name] for p in chain if p.name in ASK_SENT_TO]
+    if online:
+        st.caption(f"Questions, and the counts and customer messages needed to answer them, are sent to {online[0]} "
+                   "online. Everything else on this website stays on this computer.")
+    elif chain:
+        st.caption("Answers come from an AI running on this computer. Nothing is sent online.")
+
+
 def _render_first_run(active_art: Path) -> None:
     """Shown when a dataset has not been processed on this computer yet (for example after unzipping the project)."""
     st.title("Zenvo · Voice of Store")
@@ -2472,6 +2613,8 @@ def main() -> None:
 
     if page == "Overview":
         page_home(scoped, cur, ff, week, region, tax)
+    elif page == "Ask":
+        page_ask(m, alerts_all, week, region, tax)
     elif page == "Action centre":
         view = view_picker(["Incidents", "All complaints", "Needs review"], "act_view")
         if view == "Incidents":
@@ -2509,7 +2652,7 @@ def main() -> None:
     build_line = f" Build time: {float(build_secs):.2f}s." if build_secs is not None else ""
     st.divider()
     st.caption(
-        f"Data: {active_name}.{build_line} Corrections saved on this computer: {ws['human_corrections']}. Nothing leaves this computer."
+        f"Data: {active_name}.{build_line} Corrections saved on this computer: {ws['human_corrections']}. Only Ask Zenvo uses the internet."
     )
 
 

@@ -504,7 +504,7 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
     background: var(--k-card); border: 1px solid var(--k-border); border-radius: 14px; box-shadow: var(--k-shadow);
 }
 .st-key-workspace_page [role="radiogroup"] > div {flex: none}
-.st-key-workspace_page [role="radiogroup"] > div:nth-of-type(6) {margin-left: auto}
+.st-key-workspace_page [role="radiogroup"] > div:nth-of-type(7) {margin-left: auto}
 .st-key-workspace_page label[data-testid="stRadioOption"] {
     margin: 0; padding: 8px 14px; border-radius: 10px; min-height: 38px; cursor: pointer; background: transparent;
 }
@@ -675,7 +675,7 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
 @container (max-width: 420px) {.k-bento {grid-template-columns: 1fr}}
 @media (max-width: 640px) {
     [data-testid="stMainBlockContainer"] {padding-top: 2.4rem !important}
-    .st-key-workspace_page [role="radiogroup"] > div:nth-of-type(6) {margin-left: 0}
+    .st-key-workspace_page [role="radiogroup"] > div:nth-of-type(7) {margin-left: 0}
 }
 
 /* Inbox: one message per row, click to open */
@@ -706,3 +706,15 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
 .k-tech ul {margin: 8px 0 0; padding-left: 18px; font-size: .8rem; color: #52525b; line-height: 1.6}
 .k-tech code {font-size: .76rem; background: var(--k-muted); padding: 1px 5px; border-radius: 4px}
 @media (prefers-reduced-motion: reduce) {.k-ib, .k-chev::before {transition: none}}
+
+/* Ask Zenvo */
+.k-ask-intro {padding: 18px 20px}
+.k-ask-intro b {font-size: 1rem}
+.k-ask-intro p {margin: 6px 0 0; max-width: 62ch}
+.k-speak {display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--k-border);
+    border-radius: 8px; background: #fff; color: #3f3f46; font: inherit; font-size: .8rem; cursor: pointer}
+.k-speak:hover {background: var(--k-muted)}
+.k-speak:focus-visible {outline: 2px solid var(--vos-primary); outline-offset: 2px}
+.stApp [data-testid="stChatMessage"] {background: transparent; padding: 10px 0}
+.stApp [data-testid="stChatMessage"] [data-testid="stChatMessageAvatarCustom"],
+.stApp [data-testid="stChatMessage"] [data-testid^="stChatMessageAvatar"] {background: var(--k-muted); color: var(--k-primary)}
