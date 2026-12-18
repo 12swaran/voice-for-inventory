@@ -20,7 +20,7 @@ export default function App() {
   }
   if (!meta.ready) return <FirstRun />
   return (
-    <Shell>
+    <Shell key={meta.dataset.key}>
       <Suspense fallback={<Loading rows={4} />}>
       <Routes>
         <Route path="/" element={<HomePage />} />

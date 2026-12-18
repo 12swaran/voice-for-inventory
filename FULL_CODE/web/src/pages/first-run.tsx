@@ -6,7 +6,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { ErrorNote } from "@/components/shared"
 import { send } from "@/lib/api"
 import { useScope } from "@/lib/scope"
-import { JobProgress } from "@/pages/try"
+import { DatasetManager, JobProgress } from "@/pages/try"
 
 export default function FirstRun() {
   const { meta } = useScope()
@@ -18,7 +18,7 @@ export default function FirstRun() {
   const missing = info?.missing ?? []
   return (
     <div className="grid min-h-svh place-items-center bg-muted/40 p-6">
-      <Card className="page-in w-full max-w-xl">
+      <Card className="page-in w-full min-w-0 max-w-2xl">
         <CardContent className="space-y-5">
           <span className="grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
             <svg viewBox="0 0 32 32" className="size-6" aria-hidden><path fill="currentColor" d="M3 3H31L22 12H0ZM11 14H24L11 27H0ZM17 24H31L26 29H12Z" /></svg>
@@ -36,13 +36,14 @@ export default function FirstRun() {
               {missing.length > 0 ? (
                 <div className="flex items-start gap-3 rounded-xl border border-soon/30 bg-soon-soft px-4 py-3 text-sm">
                   <FolderOpen className="mt-0.5 size-4 shrink-0 text-soon" />
-                  <p>Put the official CSV files in <code className="text-xs break-all">{info?.data_folder}</code>, then reload this page. Missing: {missing.join(", ")}.</p>
+                  <p>Choose a folder or ZIP below, or place the five CSV files in <code className="text-xs break-all">{info?.data_folder}</code>, then reload this page. Missing: {missing.join(", ")}.</p>
                 </div>
               ) : job ? (
                 <JobProgress id={job} onDone={(ok) => { if (ok) client.invalidateQueries(); else setJob(null) }} />
               ) : (
                 <Button size="lg" onClick={() => build.mutate()} disabled={build.isPending}><Play />Read the messages</Button>
               )}
+              {missing.length > 0 && <DatasetManager firstRun />}
               {build.isError && <ErrorNote error={build.error} />}
             </>
           )}

@@ -144,12 +144,15 @@ function ScopePickers() {
 function OtherDataBanner() {
   const { meta } = useScope()
   const client = useQueryClient()
-  const reset = useMutation({ mutationFn: () => send("/datasets/reset"), onSuccess: () => client.invalidateQueries() })
+  const reset = useMutation({ mutationFn: () => send("/datasets/reset"), onSuccess: () => {
+    client.removeQueries({ type: "inactive" })
+    return client.invalidateQueries()
+  } })
   if (!meta || meta.dataset.original) return null
   return (
     <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-soon/30 bg-soon-soft px-4 py-2.5 text-sm md:mx-6">
-      <p>You are looking at different data: <b>{meta.dataset.name}</b>. Every page uses it until you go back.</p>
-      <Button size="sm" variant="outline" onClick={() => reset.mutate()} disabled={reset.isPending}><Undo2 />Back to the original data</Button>
+      <p>All pages use <b>{meta.dataset.name}</b>. Change the dataset in Try it.</p>
+      {meta.dataset.can_reset && <Button size="sm" variant="outline" onClick={() => reset.mutate()} disabled={reset.isPending}><Undo2 />Back to the original data</Button>}
     </div>
   )
 }

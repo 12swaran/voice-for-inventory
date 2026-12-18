@@ -11,19 +11,13 @@ import subprocess
 import sys
 import zipfile
 
+from dataset_contract import PACK_FILES as FILES, is_public_pack, missing_inputs
+
 CODE = Path(__file__).resolve().parent
 ROOT = CODE.parent
 DATA = ROOT / "data"
 PACK_URL = "https://www.zenith2k26.tech/packs/R5_Voice_of_Store_Engine.zip"
 PACK_SHA256 = "39bdaa32c5b3e798798f76adbb3190872c8f3590e75e92f9f9d40fc8e07e8b2b"
-FILES = (
-    "feedback.csv",
-    "feedback_labels_train.csv",
-    "store_master.csv",
-    "issue_taxonomy.csv",
-    "week_calendar.csv",
-    "emerging_incidents_train.csv",
-)
 
 
 def install_data(payload: bytes, target: Path) -> None:
@@ -84,6 +78,7 @@ def evaluate_submission() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
+    source.add_argument("--data", type=Path, help="Use an evaluator folder directly without copying its files")
     source.add_argument(
         "--download", action="store_true", help="Download and verify the official synthetic pack"
     )
@@ -94,32 +89,58 @@ def main() -> None:
         "--score-only", action="store_true", help="Score the submitted CSVs without building reports or UI"
     )
     args = parser.parse_args()
+    folder = (args.data or DATA).resolve()
     try:
-        if args.download:
+        if args.download and not missing_inputs(DATA):
+            print("Using the five existing dashboard inputs in data/. No download needed.")
+        elif args.download:
             import requests
 
             try:
                 response = requests.get(PACK_URL, timeout=45)
                 response.raise_for_status()
             except requests.RequestException as exc:
-                parser.error(f"Could not fetch the pack ({exc}). Use --pack or copy the six CSVs into data/.")
+                parser.error(f"Could not fetch the pack ({exc}). Use --pack or supply five dashboard CSVs in data/.")
             install_data(response.content, DATA)
         elif args.pack:
             install_data(args.pack.read_bytes(), DATA)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    missing = [name for name in FILES if not (DATA / name).is_file()]
+    missing = missing_inputs(folder)
     if missing:
-        parser.error(f"Missing from data/: {', '.join(missing)}. Use --download or --pack PATH.")
-    evaluate_submission()
+        parser.error(f"Missing from {folder}: {', '.join(missing)}. Provide all five inputs or use --download.")
+
+    default = folder == DATA.resolve()
+    benchmark = default and is_public_pack(folder)
+    if args.score_only and not benchmark:
+        parser.error("Scoring the fixed submission requires the original six public files in data/.")
+    if benchmark:
+        evaluate_submission()
+    else:
+        if default:
+            # A previous run may have scored the original data before the folder changed.
+            (CODE / "artifacts" / "score.json").unlink(missing_ok=True)
+        print("Public scoring skipped. It requires the original six public files in data/.")
     if args.score_only:
         return
     if not args.no_web:
         build_web()
     print("Building regional briefs and appendices. This can take a few minutes.", flush=True)
-    subprocess.run(
-        [sys.executable, "FULL_CODE/build.py", "--data", "data", "--no-submission"], cwd=ROOT, check=True
-    )
+    from voice.dashboard_data import set_active_dataset
+
+    if default:
+        subprocess.run(
+            [sys.executable, "FULL_CODE/build.py", "--data", str(folder), "--no-submission"],
+            cwd=ROOT, check=True,
+        )
+        set_active_dataset(None)
+    else:
+        from voice.datasets import process_dataset
+        try:
+            meta = process_dataset(folder, dataset_name=folder.name)
+        except ValueError as exc:
+            parser.error(str(exc))
+        set_active_dataset(meta)
     if not args.no_web:
         print("Ready. Run python FULL_CODE/dashboard.py")
 

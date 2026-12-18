@@ -9,6 +9,7 @@ from typing import Any, Callable, Sequence
 import numpy as np
 import pandas as pd
 
+from dataset_contract import is_public_pack
 from emerging.config import FINAL_CONFIG
 from timestamps import local_time
 from emerging.cube import build_cube
@@ -718,6 +719,7 @@ def build(
     refs = load_refs(data_dir)
     fb = pd.read_csv(data_dir / 'feedback.csv', dtype={'store_id': str})
     audit = validate(fb, refs)
+    audit["public_pack"] = is_public_pack(data_dir)
 
     labels_path = data_dir / 'feedback_labels_train.csv'
     if labels_path.exists():

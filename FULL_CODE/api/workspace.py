@@ -24,7 +24,7 @@ from voice.datasets import (REQUIRED_FILES, extract_dataset_zip, list_processed_
                             resolve_original_data_dir, validate_dataset_dir)
 from voice.escalation import escalation_rule, load_evidence, precision_statement
 from voice.ghost import TOOLS, configured_key
-from voice.ghost_jobs import DEMO_NAME, schedule, start_demo
+from voice.ghost_jobs import schedule, start_demo
 from voice.ghost_report import download_html
 from voice.lab import CHANNELS, classify_one, classify_table, official_command, read_feedback_csv, run_detector, same_flags
 from voice.workflow import (delete_human_correction, get_audit_log, get_human_corrections,
@@ -230,7 +230,9 @@ def datasets() -> dict:
     return {"active": {k: active[k] for k in ("dataset_key", "dataset_name", "source_dir", "build_seconds", "dataset_hash")},
             "processed": [{"key": d["dataset_key"], "name": d["dataset_name"], "rows": d.get("rows"), "created_at": d.get("created_at")}
                           for d in list_processed_datasets() if d.get("dataset_key") != active["dataset_key"]],
-            "original_dir": str(resolve_original_data_dir()), "required": list(REQUIRED_FILES)}
+            "original_dir": str(resolve_original_data_dir()), "required": list(REQUIRED_FILES),
+            "can_reset": (dd.ART / "feedback_enriched.csv").is_file(),
+            "can_rebuild": all((resolve_original_data_dir() / name).is_file() for name in REQUIRED_FILES)}
 
 
 class Folder(BaseModel):
@@ -399,7 +401,7 @@ def detector_run(d: DetectorRun) -> dict:
 @router.get("/lab/scores")
 def scores() -> dict:
     val, oof, sim, safety = (load_evidence(n) for n in ("validation", "score_oof", "detector_simulation", "safety_word_audit"))
-    path = dd.ART / "score.json"
+    path = dd.active_artifacts_dir() / "score.json"
     sc = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
     sev = val["severity"]
     rows = [("Held-out weeks 11–13", val["n"], val["precision_statement"]), ("Out-of-fold, weeks 1–13", oof["labelled_rows"], oof["precision_statement"])]
@@ -436,6 +438,7 @@ def commands() -> dict:
     src = dd.active_source_dir()
     weeks = (pd.read_csv(src / "week_calendar.csv")["week_start"].astype(str).str[:10].tolist()
              if (src / "week_calendar.csv").is_file() else [])
+    weeks.sort()
     last = weeks[-1] if weeks else "YYYY-MM-DD"
     loop = official_command(src / "feedback.csv", "$w", "flags/$w.csv")
     return {"one_week": official_command(src / "feedback.csv", last, "week.csv"),
@@ -443,7 +446,8 @@ def commands() -> dict:
             "evaluator": ("python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv "
                           "--truth data/feedback_labels_train.csv --flags submission/R5_emerging_flags.csv "
                           "--feedback data/feedback.csv --stores data/store_master.csv "
-                          "--incidents data/emerging_incidents_train.csv --out FULL_CODE/artifacts/score.json")}
+                          "--incidents data/emerging_incidents_train.csv --out FULL_CODE/artifacts/score.json")
+                         if (dd.active_artifacts_dir() / "score.json").is_file() else None}
 
 
 PRIORITY_FORMULA = ("100 * max_severity + 10 * ((mean_severity_rank - 1) / 3) + 15 * actionable_frac + min(15, 5 * ln(1 + complaints)) "
@@ -564,13 +568,13 @@ def ghost_download(job_id: str, kind: Literal["html", "json"] = "html") -> Respo
 
 @router.get("/ghost/demo")
 def ghost_demo_info() -> dict:
-    return {"store": DEMO_NAME, "gemini": bool(configured_key())}
+    return {"dataset": dd.active_dataset()["dataset_name"], "gemini": bool(configured_key())}
 
 
 @router.post("/ghost/demo")
 def ghost_demo_start() -> dict:
     job_id = f"demo-{uuid.uuid4().hex[:8]}"
-    _ghost[job_id] = start_demo()
+    _ghost[job_id] = start_demo(_source())
     return _job_json(job_id, _ghost[job_id], demo=True)
 
 

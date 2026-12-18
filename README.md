@@ -37,23 +37,32 @@ python FULL_CODE/dashboard.py
 
 Open [127.0.0.1:8600](http://127.0.0.1:8600). Press Ctrl+C to stop. Use `python FULL_CODE/dashboard.py --no-browser` for a headless launch.
 
-Setup verifies the [official R5 pack](https://www.zenith2k26.tech/packs/R5_Voice_of_Store_Engine.zip) by SHA-256, copies only its six CSVs into `data/`, runs the public evaluator, installs the locked frontend dependencies with `npm ci`, builds the React site and generates the reports. Allow several minutes on the first run. Setup leaves `submission/` intact. Internet access is needed for dependency installation and the optional pack download. Subsequent launches only need the last command.
+On a clean checkout, setup verifies the [official R5 pack](https://www.zenith2k26.tech/packs/R5_Voice_of_Store_Engine.zip) by SHA-256, copies only its six CSVs into `data/`, runs the public evaluator, installs the locked frontend dependencies with `npm ci`, builds the React site and generates the reports. Allow several minutes on the first run. Setup leaves `submission/` intact. Internet access is needed for dependency installation and the optional pack download. Subsequent launches only need the last command.
 
 | If you already have the data | Use this instead of the download step |
 |---|---|
 | Original organizer ZIP | `python FULL_CODE/prepare.py --pack "/path/to/R5_Voice_of_Store_Engine.zip"` |
-| Extracted pack | Copy the pack's `data/` directory next to this README, then run `python FULL_CODE/prepare.py` |
+| Five evaluator CSVs or an extracted pack in `data/` beside this README | `python FULL_CODE/prepare.py` |
+| Evaluator files in a separate folder | `python FULL_CODE/prepare.py --data "/path/to/evaluator/data"` |
 | Evaluation only, no Node.js | `python FULL_CODE/prepare.py --download --score-only` or omit `--download` with existing data |
 | Reports and evaluation without the website | `python FULL_CODE/prepare.py --no-web` with existing data |
 
-The six files are `feedback.csv`, `feedback_labels_train.csv`, `store_master.csv`, `issue_taxonomy.csv`, `week_calendar.csv` and `emerging_incidents_train.csv`. Keep the pack's sample predictions separate. If the pack checksum changes, verify the source and use the manual folder option. For a frontend-only rebuild, run `npm --prefix FULL_CODE/web ci` followed by `npm --prefix FULL_CODE/web run build`.
+### Using the evaluator's dataset
 
-## A two-minute review
+The dashboard and detector use **five files in the same folder**. Supply `feedback.csv`, `feedback_labels_train.csv`, `store_master.csv`, `issue_taxonomy.csv` and `week_calendar.csv` with the RT-05 schemas. Even with `--download`, setup uses these files when all five are present in `data/`. It leaves the source records and the three submitted files unchanged.
+
+After setup, launch `python FULL_CODE/dashboard.py`. To switch later, use **Try it → Load new data** and select a folder or ZIP. The website also accepts a dataset on first launch if the front end has already been built. Keep the input folder available for live detector runs and practice investigations. Rerun setup after replacing files on disk.
+
+**Scoring is separate.** Only the original six-file public pack in `data/`, including `emerging_incidents_train.csv`, triggers automatic scoring of the submitted predictions. Zenvo skips this comparison for changed IDs, dates or messages. The Scores and precision page labels the saved public results. To check a new dataset, run **For judges → Run the detector** on a week from that dataset and compare the warning IDs with its feedback.
+
+For a frontend-only build, run `npm --prefix FULL_CODE/web ci` followed by `npm --prefix FULL_CODE/web run build`.
+
+## A two-minute review with the public pack
 
 1. **Warnings** · Choose **East** and **11–17 May 2026**. Open Kankarbagh, inspect the cited messages and replay the change into the following week. Search for `FB-3VUO4DET` in **Find a store** with all weeks selected.
 2. **What to fix** · Open a priority to see its severity, owner and recommended response. Review uncertain classifications and record corrections locally. Corrections never edit the competition files.
 3. **Reports** · Download the East brief for that week. Its top five issues include quotes, affected stores and trend arrows. The appendix lists every escalation and watch-list item. Each week has five regional briefs and one for records without a store, giving 156 one-page briefs in both HTML and PDF.
-4. **Reports → Ghost Manager** · Inspect a real warning or start a practice incident at Gariahat. The simulation runs on a separate copy. Open the evidence IDs and download the investigation. **This week's report** also offers a weekly action list.
+4. **Reports → Ghost Manager** · Inspect a real warning or start a practice incident. Zenvo selects a quiet store in the latest week of the active dataset and tests 12 simulated messages in memory. It shows a warning only if the detector raises one. Open the evidence IDs and download the investigation. **This week's report** also offers a weekly action list.
 5. **For judges** · Run the detector for the same week and compare its flags with the dashboard. **Try it** supports a single new complaint, a CSV or a separate dataset.
 
 ## Competition interface
@@ -117,7 +126,7 @@ That means **101 of 102 escalated records** were truly actionable. The classifie
 
 ## Tests and reproduction
 
-After full setup, run these from the project root.
+After setup with the original public pack, run these from the project root. With an evaluator dataset, run `python -m pytest FULL_CODE/tests/test_evaluator_dataset.py -q` to check the active data. The full reference suite and the reproduction commands below use the original public IDs and dates.
 
 ```bash
 python -m pytest FULL_CODE/tests -q

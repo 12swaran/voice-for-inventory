@@ -59,10 +59,10 @@ function Headline({ d }: { d: Home }) {
       {today > 0 ? (
         <><CountUp value={today} className="text-urgent" /> {today === 1 ? "message needs" : "messages need"} someone today</>
       ) : (
-        <>Nothing needs fixing today</>
+        <>No critical messages this week</>
       )}
       {warn > 0 ? (
-        <>, and <CountUp value={warn} className="text-soon" /> {warn === 1 ? "store has a warning" : "stores have a warning"}.</>
+        <>. <CountUp value={warn} className="text-soon" /> {warn === 1 ? "warning needs review" : "warnings need review"}.</>
       ) : (
         <>{today > 0 ? ". No store has a warning." : ", and no store has a warning."}</>
       )}

@@ -83,7 +83,12 @@ _state_lock = threading.Lock()
 
 
 def default_dataset() -> dict:
-    return {"dataset_key": "original", "dataset_name": "Original competition dataset",
+    audit = original_artifacts_dir() / "build_audit.json"
+    try:
+        public = json.loads(audit.read_text(encoding="utf-8")).get("public_pack", True)
+    except (OSError, ValueError):
+        public = True
+    return {"dataset_key": "original", "dataset_name": "Original competition dataset" if public else "Provided dataset",
             "artifacts_dir": str(original_artifacts_dir()), "source_dir": str(resolve_original_data_dir()),
             "build_seconds": None, "dataset_hash": ""}
 

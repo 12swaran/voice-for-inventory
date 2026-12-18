@@ -17,6 +17,7 @@ import pandas as pd
 
 from emerging.data import load_refs
 from timestamps import local_time
+from dataset_contract import REQUIRED_FILES
 from vos_classifier import load_engine
 from vos_classifier.policy import validate_taxonomy
 
@@ -24,13 +25,6 @@ from .backend import build, validate, validate_labels
 
 FULL_CODE = Path(__file__).resolve().parents[1]
 ROOT = FULL_CODE.parent
-REQUIRED_FILES = (
-    "feedback.csv",
-    "feedback_labels_train.csv",
-    "store_master.csv",
-    "issue_taxonomy.csv",
-    "week_calendar.csv",
-)
 
 
 def resolve_original_data_dir() -> Path:

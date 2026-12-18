@@ -156,7 +156,7 @@ type Checked = { dir: string; name: string; validation: Validation }
 type DatasetsAnswer = {
   active: { dataset_key: string; dataset_name: string; source_dir: string; build_seconds: number | null; dataset_hash: string }
   processed: { key: string; name: string; rows: number | null; created_at: string | null }[]
-  original_dir: string; required: string[]
+  original_dir: string; required: string[]; can_reset: boolean; can_rebuild: boolean
 }
 type Job = { fraction: number; message: string; done: boolean; error: string | null }
 
@@ -194,7 +194,7 @@ export function JobProgress({ id, onDone }: { id: string; onDone: (ok: boolean) 
   )
 }
 
-function DatasetManager() {
+export function DatasetManager({ firstRun = false }: { firstRun?: boolean }) {
   const client = useQueryClient()
   const ds = useQuery({ queryKey: ["datasets"], queryFn: () => get<DatasetsAnswer>("/datasets") })
   const [source, setSource] = useState<"original" | "folder" | "zip">("folder")
@@ -208,7 +208,10 @@ function DatasetManager() {
     mutationFn: () => send<{ job: string }>("/datasets/process", { dir: checked?.dir, name: name || checked?.name || "", original: source === "original" }),
     onSuccess: (r) => setJob(r.job),
   })
-  const refresh = () => client.invalidateQueries()
+  const refresh = () => {
+    client.removeQueries({ type: "inactive" })
+    return client.invalidateQueries()
+  }
   const open = useMutation({ mutationFn: (key: string) => send("/datasets/open", { key }), onSuccess: refresh })
   const reset = useMutation({ mutationFn: () => send("/datasets/reset"), onSuccess: refresh })
   const v = checked?.validation
@@ -217,11 +220,11 @@ function DatasetManager() {
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">Switching data uses the saved model and keeps your original data and submission files as they are.</p>
-      {ds.data && (
+      {!firstRun && ds.data && (
         <Card><CardContent className="flex flex-wrap items-center justify-between gap-3">
           <div><p className="text-xs font-medium text-muted-foreground">Open now</p><p className="font-semibold">{ds.data.active.dataset_name}</p>
             <p className="text-xs break-all text-muted-foreground">{ds.data.active.source_dir}{ds.data.active.build_seconds ? ` · made in ${ds.data.active.build_seconds.toFixed(1)} s` : ""}</p></div>
-          {ds.data.active.dataset_key !== "original" && <Button variant="outline" onClick={() => reset.mutate()}><Undo2 />Back to the original data</Button>}
+          {ds.data.can_reset && ds.data.active.dataset_key !== "original" && <Button variant="outline" onClick={() => reset.mutate()}><Undo2 />Back to the original data</Button>}
         </CardContent></Card>
       )}
       {!!ds.data?.processed.length && (
@@ -241,11 +244,11 @@ function DatasetManager() {
           <ToggleGroup value={[source]} onValueChange={(x) => { if (x[0]) { setSource(x[0] as typeof source); setChecked(null) } }} variant="outline" spacing={0}>
             <ToggleGroupItem value="folder" className="px-3"><FolderOpen />A folder on this computer</ToggleGroupItem>
             <ToggleGroupItem value="zip" className="px-3"><Upload />A ZIP file</ToggleGroupItem>
-            <ToggleGroupItem value="original" className="px-3"><Database />The original data again</ToggleGroupItem>
+            {ds.data?.can_rebuild && <ToggleGroupItem value="original" className="px-3"><Database />Rebuild from data/</ToggleGroupItem>}
           </ToggleGroup>
           {source === "folder" && (
             <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); check.mutate() }}>
-              <div className="min-w-72 flex-1"><Field label="Folder path"><Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/path/to/dataset_folder" /></Field></div>
+              <div className="min-w-0 basis-64 grow"><Field label="Folder path"><Input value={path} onChange={(e) => { setPath(e.target.value); setChecked(null) }} placeholder="/path/to/dataset_folder" /></Field></div>
               <Button type="submit" variant="outline" disabled={!path.trim() || check.isPending}>{check.isPending && <Loader2 className="animate-spin" />}Check the files</Button>
             </form>
           )}

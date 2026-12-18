@@ -141,7 +141,8 @@ def warning_json(r: dict) -> dict:
 def meta() -> dict:
     ds = dd.active_dataset()
     info = {"dataset": {"key": ds["dataset_key"], "name": ds["dataset_name"], "original": ds["dataset_key"] == "original",
-                        "build_seconds": ds["build_seconds"]}, "ready": ready()}
+                        "build_seconds": ds["build_seconds"],
+                        "can_reset": (dd.ART / "feedback_enriched.csv").is_file()}, "ready": ready()}
     if not info["ready"]:
         from voice.datasets import REQUIRED_FILES, resolve_original_data_dir
         src = resolve_original_data_dir()

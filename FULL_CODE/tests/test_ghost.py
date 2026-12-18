@@ -117,10 +117,11 @@ def test_jobs_persist_per_revision_and_store(data, alert, monkeypatch, tmp_path)
 
 def test_demo_uses_real_detector_and_never_writes_source(monkeypatch):
     monkeypatch.setattr(ghost_jobs, "configured_key", lambda: "")
-    source = ghost_jobs.resolve_original_data_dir()
+    from voice.datasets import resolve_original_data_dir
+    source = resolve_original_data_dir()
     before = {p: p.stat().st_mtime_ns for p in source.glob("*.csv")}
     job = ghost_jobs.Job("demo")
-    report = ghost_jobs.simulate(job)
+    report = ghost_jobs.simulate(job, source)
     assert job.detected and job.demo_count == 12 and report["simulated"]
     assert (report["staff"], report["customers"], report["issue_id"]) == (6, 6, "IT10")
     assert all(e["id"].startswith("DEMO-") for e in report["evidence"])

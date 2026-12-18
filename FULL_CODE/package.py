@@ -103,6 +103,7 @@ REQUIRED = {
     "FULL_CODE/.env.example",
     "FULL_CODE/build.py",
     "FULL_CODE/prepare.py",
+    "FULL_CODE/dataset_contract.py",
     "FULL_CODE/dashboard.py",
     "FULL_CODE/evaluate.py",
     "FULL_CODE/make_submission.py",

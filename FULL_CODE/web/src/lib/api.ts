@@ -73,7 +73,7 @@ export type Warning = {
 
 export type Meta = {
   ready: boolean
-  dataset: { key: string; name: string; original: boolean; build_seconds: number | null }
+  dataset: { key: string; name: string; original: boolean; can_reset: boolean; build_seconds: number | null }
   regions?: Option[]
   weeks?: (Option & { warnings: number })[]
   corrections?: number

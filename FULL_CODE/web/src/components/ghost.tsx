@@ -180,7 +180,7 @@ export function GhostPanel({ warningKey, openFirst = true }: { warningKey?: stri
 function GhostDemoRun({ initial, onReset }: { initial: GhostJob; onReset: () => void }) {
   const job = useGhostJob(initial).data
   return (
-    <Section title={job.pending ? "The practice incident is running" : "Ghost Manager's report"} description={job.detected === false && !job.pending ? "The warning finder did not raise a warning for the practice incident." : undefined}
+    <Section title={job.pending ? job.title : "Ghost Manager's report"} description={job.detected === false && !job.pending ? "The warning finder did not raise a warning for the practice incident." : undefined}
       action={<Button variant="outline" size="sm" onClick={onReset}><RotateCcw />Reset</Button>}>
       <GhostLive job={job} />
     </Section>
@@ -189,13 +189,13 @@ function GhostDemoRun({ initial, onReset }: { initial: GhostJob; onReset: () => 
 
 export function GhostDemo() {
   const client = useQueryClient()
-  const info = useQuery({ queryKey: ["ghost-demo"], queryFn: () => get<{ store: string; gemini: boolean }>("/ghost/demo") })
+  const info = useQuery({ queryKey: ["ghost-demo"], queryFn: () => get<{ dataset: string; gemini: boolean }>("/ghost/demo") })
   const [job, setJob] = useState<GhostJob | null>(null)
   const start = useMutation({ mutationFn: () => send<GhostJob>("/ghost/demo"), onSuccess: (j) => { client.setQueryData(["ghost-job", j.id], j); setJob(j) } })
   const reset = () => { if (job) void send(`/ghost/demo/${job.id}`, undefined, "DELETE"); setJob(null) }
   return (
     <div className="space-y-5">
-      <Section title="Practice incident" description={`Try a fridge breakdown at ${info.data?.store ?? "a practice store"} on a separate copy of the original data. Six reviews and six shift notes go through the real classifier and warning finder, then Ghost Manager looks into the warning the way it does for real ones.`}>
+      <Section title="Practice incident" description={`Simulate a fridge breakdown in the latest week of ${info.data?.dataset ?? "the active dataset"}. Zenvo chooses a store with no refrigeration complaints and tests six reviews and six shift notes on a separate copy.`}>
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">{info.data?.gemini
             ? "Gemini receives summary counts, topic labels and anonymous references. The original messages stay on this computer."

@@ -1,7 +1,7 @@
 """Shared test setup.
 
-* Every test reads the official CSVs from ROOT/data, the folder the README asks you to fill (`DATA` below).
-* If data/ is incomplete, tests that need it are skipped with a message that says what to do.
+* Reference tests read the official CSVs from ROOT/data, the folder the README asks you to fill (`DATA` below).
+* Public reference expectations require the original pack. Evaluator setup and API checks accept other datasets.
 * If `FULL_CODE/artifacts/feedback_enriched.csv` is missing (a fresh clone), the analytical build runs once before the
   first test. It never writes submission/ files.
 """
@@ -21,13 +21,18 @@ DATA = ROOT / "data"
 sys.path.insert(0, str(FULL_CODE))
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
-DATA_FILES = ("feedback.csv", "feedback_labels_train.csv", "store_master.csv", "issue_taxonomy.csv", "week_calendar.csv",
-              "emerging_incidents_train.csv")
-NEEDS_NO_DATA = {"test_package_extended.py", "test_compliance.py", "test_repository.py", "test_config.py"}
+from dataset_contract import PACK_FILES as DATA_FILES, is_public_pack
+INDEPENDENT_OF_PUBLIC_PACK = {
+    "test_package_extended.py", "test_compliance.py", "test_repository.py",
+    "test_config.py", "test_evaluator_dataset.py",
+}
 
 
 def missing_data() -> list[str]:
-    return [n for n in DATA_FILES if not (DATA / n).is_file()]
+    absent = [n for n in DATA_FILES if not (DATA / n).is_file()]
+    if not absent and not is_public_pack(DATA):
+        return ["original public benchmark inputs (different dataset supplied)"]
+    return absent
 
 
 def pytest_collection_modifyitems(config, items):
@@ -36,7 +41,7 @@ def pytest_collection_modifyitems(config, items):
         return
     skip = pytest.mark.skip(reason=f"put the six official CSV files in {DATA} first; missing: {', '.join(gone)}")
     for item in items:
-        if Path(str(item.fspath)).name not in NEEDS_NO_DATA:
+        if Path(str(item.fspath)).name not in INDEPENDENT_OF_PUBLIC_PACK:
             item.add_marker(skip)
 
 

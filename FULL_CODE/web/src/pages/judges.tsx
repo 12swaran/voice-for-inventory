@@ -78,7 +78,7 @@ function Detector() {
                 </CardContent></Card>
               </div>
               {r.flags?.map((f) => (
-                <Section key={f.problem + f.store} title={f.problem} description={`${f.store} · ranking score ${f.score.toFixed(2)} (1.00 is the alarm line; not a probability)`}>
+                <Section key={f.problem + f.store} title={f.problem} description={`${f.store} · ranking confidence ${f.score.toFixed(3)} on a 0–1 scale`}>
                   <MessageStack items={f.evidence} openFirst={false} />
                 </Section>
               ))}
@@ -114,6 +114,7 @@ function ScoresView() {
   const n = (x: number) => x.toFixed(3)
   return (
     <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">These scores measure performance on the public competition data. Changing the dashboard dataset does not rescore it.</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Classification score" value={s.classification} format={n} note="Held-out weeks 11–13." />
         <Stat label="Serious messages caught" value={s.serious_caught.caught} format={(x) => `${Math.round(x)} of ${s.serious_caught.of}`} note={`Critical: ${s.serious_caught.critical_caught} of ${s.serious_caught.critical_of}.`} />
@@ -168,14 +169,14 @@ function ScoresView() {
 }
 
 function Commands() {
-  const q = useQuery({ queryKey: ["lab-commands"], queryFn: () => get<{ one_week: string; all_weeks: string; evaluator: string }>("/lab/commands") })
+  const q = useQuery({ queryKey: ["lab-commands"], queryFn: () => get<{ one_week: string; all_weeks: string; evaluator: string | null }>("/lab/commands") })
   if (q.isError) return <ErrorNote error={q.error} />
   if (!q.data) return <Loading rows={3} />
   return (
     <div className="space-y-5">
       <Section title="One week" description="Run the official detector for the latest week from the project folder."><CopyBlock text={q.data.one_week} /></Section>
       <Section title="The last 13 weeks" description="One flags file for each week."><CopyBlock text={q.data.all_weeks} /></Section>
-      <Section title="Score the predictions" description="Compares the submission with the labelled answers."><CopyBlock text={q.data.evaluator} /></Section>
+      {q.data.evaluator && <Section title="Score the predictions" description="Compares the submission with the public answers."><CopyBlock text={q.data.evaluator} /></Section>}
     </div>
   )
 }

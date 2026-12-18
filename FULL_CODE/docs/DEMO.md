@@ -24,7 +24,7 @@ Open **Reports → Email the teams**. Each team (Store Ops, Supply Chain, Mercha
 
 ### Ghost Manager demo
 
-Open **Reports → Ghost Manager** and press **Start a practice incident**. The classifier and warning finder run on a copy of the original week of 21 September. Six simulated reviews and six simulated shift notes change the Gariahat case. Watch the store indicator and live results, then open a cited ID under **Evidence**. Press **Reset** to clear it.
+Open **Reports → Ghost Manager** and press **Start a practice incident**. Zenvo chooses a store with no refrigeration complaints in the latest week of the active dataset. The detector checks the week before and after adding six reviews and six shift notes in memory. Watch the live results, then open a cited ID in the report. If no eligible store produces a warning, the demo explains why it stopped. Press **Reset** to clear it.
 
 For a real example choose **6–12 July 2026 → Reports → Ghost Manager → Saffron Market RS Puram**. Three customer calls and one shift note mention refrigeration. Open `FB-QCLDQEMR` to check the shift note. Staff reported soft curd in freezer 3. Maintenance records would be needed to establish a mechanical cause.
 

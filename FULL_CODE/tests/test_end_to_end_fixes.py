@@ -206,6 +206,9 @@ def test_fix1_website_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch, w
     try:
         assert client.get("/api/meta").json()["dataset"]["key"] == "original"
 
+        assert len(client.get("/weeks").json()["weeks"]) == 26
+        assert client.get("/briefs/2026-03-30/East").status_code == 200
+
         # An invalid local directory is refused and the open data does not change.
         bad = client.post("/api/datasets/check", json={"path": str(tmp_path / "non_existent_dir")})
         assert bad.status_code == 200 and not bad.json()["validation"]["ok"]
@@ -237,6 +240,13 @@ def test_fix1_website_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch, w
 
         # The region choices only hold Dataset A's regions.
         assert {r["label"] for r in meta["regions"]} == {"Every region", "East", "North", "Online orders (no store)"}
+
+        assert len(client.get("/weeks").json()["weeks"]) == 6
+        assert client.get("/briefs/2026-03-30/South").status_code == 404
+        assert client.get("/api/lab/scores").json()["primary_in_sample"] is None
+        assert client.get("/api/lab/commands").json()["evaluator"] is None
+        assert all("DSA-" in f["evidence_feedback_ids"] for f in client.get("/flags").json())
+        assert client.get("/incidents").json()["total"] == len(pd.read_csv(art_a / "incidents.csv"))
 
         # Weekly reports were written for Dataset A.
         files = {f["kind"] for f in client.get("/api/reports").json()["files"] if f["available"]}
@@ -276,6 +286,10 @@ def test_fix1_website_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch, w
         created_db_dirs.append(db_b.parent)
         assert key_b != key_a and art_b.resolve() != art_a.resolve() and db_b.resolve() != db_a.resolve()
         assert [r["label"] for r in client.get("/api/meta").json()["regions"]] == ["Every region", "South", "Online orders (no store)"]
+
+        assert len(client.get("/weeks").json()["weeks"]) == 4
+        assert client.get("/briefs/2026-03-30/East").status_code == 404
+        assert client.get("/incidents").json()["total"] == len(pd.read_csv(art_b / "incidents.csv"))
 
         # A dataset without its taxonomy is refused rather than quietly mixed with another one.
         tax_b_path = art_b / "taxonomy.csv"
@@ -497,6 +511,18 @@ def test_fix3_fix4_disguised_shifted_synthetic_cli_vs_website_parity(tmp_path, m
     ]
     synth_week_flags = web_alerts[web_alerts["as_of_week_start"] == w10_start.strftime("%Y-%m-%d")]
     assert ((synth_week_flags["store_id"] == target_sid) & (synth_week_flags["issue_type_id"] == "IT10")).any()
+
+    # A practice run must discover a different, quiet store from these shifted inputs.
+    from voice import ghost_jobs
+    monkeypatch.setattr(ghost_jobs, "configured_key", lambda: "")
+    monkeypatch.setattr(dashboard_app, "STATE_FILE", tmp_path / "active.json")
+    dashboard_app.set_active_dataset(res)
+    job = ghost_jobs.Job("demo")
+    report = ghost_jobs.simulate(job)
+    assert job.detected and job.demo_count == 12
+    assert report["store_id"] in set(sm.store_id) - {target_sid}
+    assert report["week"] == str(w10_start.date()) and report["simulated"]
+    assert all(e["id"].startswith("DEMO-") for e in report["evidence"])
 
     flag_cols = ["as_of_week_start", "store_id", "issue_type_id", "confidence", "evidence_feedback_ids"]
     for wk in test_weeks:

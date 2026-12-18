@@ -29,39 +29,45 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from voice import dashboard_data as dd
 from voice.backend import SEVERITY, summary
 from voice.escalation import CHAIN_WIDE, brief_scope, escalation_rule, is_escalated, precision_statement
 from voice.lab import CHANNELS, classify_table
 from voice.reports import prepare_region_brief
 from vos_classifier import load_engine
 
-ART = FULL_CODE / "artifacts"
 MODEL_DATA = FULL_CODE / "trained_models" / "components"      # optional exports from train_final.py
 WEB = FULL_CODE / "web" / "dist"                                # local build from the React source
 log = logging.getLogger("vos.api")
 
 
-def _read(name: str, **kw) -> pd.DataFrame:
-    path = ART / name
+def _dataset() -> tuple[Path, str]:
+    """Keep each request on one dataset revision, including after an in-place rebuild."""
+    art = dd.active_artifacts_dir()
+    return art, dd.cache_token(art)
+
+
+def _read(art: Path, name: str, **kw) -> pd.DataFrame:
+    path = art / name
     if not path.is_file():
         raise HTTPException(503, f"{name} is missing. Run: python FULL_CODE/build.py --data data --no-submission")
     return pd.read_csv(path, **kw)
 
 
 @lru_cache(maxsize=1)
-def _master() -> pd.DataFrame:
-    m = _read("feedback_enriched.csv", parse_dates=["created_at", "week_start"], low_memory=False)
+def _master(art: Path, revision: str) -> pd.DataFrame:
+    m = _read(art, "feedback_enriched.csv", parse_dates=["created_at", "week_start"], low_memory=False)
     return m.assign(scope=brief_scope(m), week=m["week_start"].dt.strftime("%Y-%m-%d"))
 
 
 @lru_cache(maxsize=1)
-def _flags() -> pd.DataFrame:
-    return _read("alerts_detailed.csv")
+def _flags(art: Path, revision: str) -> pd.DataFrame:
+    return _read(art, "alerts_detailed.csv")
 
 
 @lru_cache(maxsize=1)
-def _incidents() -> pd.DataFrame:
-    return _read("incidents.csv", parse_dates=["first_seen", "last_seen"])
+def _incidents(art: Path, revision: str) -> pd.DataFrame:
+    return _read(art, "incidents.csv", parse_dates=["first_seen", "last_seen"])
 
 
 def _json(df: pd.DataFrame) -> list[dict]:
@@ -69,20 +75,23 @@ def _json(df: pd.DataFrame) -> list[dict]:
 
 
 @lru_cache(maxsize=256)
-def _brief(week: str, scope: str) -> dict:
-    m = _master()
+def _brief(week: str, scope: str, art: Path, revision: str) -> dict:
+    m = _master(art, revision)
     if week not in set(m["week"]):
         raise HTTPException(404, f"No data for week {week}. See /weeks.")
     if scope not in set(m["scope"]) | {CHAIN_WIDE}:
         raise HTTPException(404, f"Unknown scope {scope}. Use one of: {', '.join(sorted(set(m['scope'])))}.")
-    return json.loads(json.dumps(prepare_region_brief(m, _flags(), week, scope, summary_fn=summary, severity_rank=SEVERITY), default=str))
+    return json.loads(json.dumps(prepare_region_brief(m, _flags(art, revision), week, scope, summary_fn=summary, severity_rank=SEVERITY), default=str))
 
 
 @asynccontextmanager
 async def _warm(app: FastAPI):
     load_engine()                     # model in memory before the first request
-    if (ART / "feedback_enriched.csv").is_file():
-        _master(), _flags(), _incidents()
+    art, revision = _dataset()
+    if (art / "feedback_enriched.csv").is_file():
+        _master(art, revision)
+        _flags(art, revision)
+        _incidents(art, revision)
     yield
 
 
@@ -123,25 +132,25 @@ def about(request: Request):
 
 @app.get("/weeks")
 def weeks() -> dict:
-    m = _master()
+    m = _master(*_dataset())
     return {"weeks": sorted(m["week"].unique()), "scopes": sorted(m["scope"].unique())}
 
 
 @app.get("/briefs/{week}/{scope}")
 def brief(week: str, scope: str) -> dict:
-    return _brief(week, scope)
+    return _brief(week, scope, *_dataset())
 
 
 @app.get("/flags")
 def flags(week: str | None = None) -> list[dict]:
-    f = _flags()
+    f = _flags(*_dataset())
     return _json(f if week is None else f[f["as_of_week_start"].eq(week)])
 
 
 @app.get("/incidents")
 def incidents(store_id: str | None = None, issue_type_id: str | None = None, severity: str | None = None,
               from_day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), limit: int = Query(100, ge=1, le=1000)) -> dict:
-    d = _incidents()
+    d = _incidents(*_dataset())
     for col, value in (("store_id", store_id), ("issue_type_id", issue_type_id), ("severity", severity)):
         if value is not None:
             d = d[d[col].eq(value)]
@@ -195,7 +204,13 @@ def classify(item: Feedback) -> dict:
     """Classify one new piece of feedback. Nothing is stored."""
     if not item.text.strip():
         raise HTTPException(422, "text is blank")
-    row = classify_table(pd.DataFrame([item.model_dump()]), _model_data().name)
+    ds = dd.active_dataset()
+    source = PACK_DATA if ds["dataset_key"] == "original" else Path(ds["source_dir"])
+    if not all((source / name).is_file() for _, name in _MODEL_FILES):
+        if ds["dataset_key"] != "original" or source.is_dir():
+            raise HTTPException(503, "The selected dataset is missing reference files. Reopen its data/ folder.")
+        source = Path(_model_data().name)
+    row = classify_table(pd.DataFrame([item.model_dump()]), source)
     r = json.loads(row.to_json(orient="records"))[0]
     keep = ("issue_type_id", "issue_type_name", "severity", "actionable", "owner_function", "store_id_inferred", "store_name", "region", "lang",
             "review_required", "review_reason", "recommended_action")
