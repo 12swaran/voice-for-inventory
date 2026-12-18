@@ -580,6 +580,8 @@ CAVEAT = ('Feedback is unverified and proposed actions have not been executed. L
 
 
 def _uncertainty_line(brief: dict[str, Any]) -> str:
+    if brief.get('note'):                   # a brief made for one team (emails) says what it covers itself
+        return brief['note']
     k = brief['kpis']
     if brief['chain_wide']:
         return (f"{k['needs_review_region']} records here need review. This brief covers the {k['total_feedback']} records of the week that name no store "
@@ -877,7 +879,7 @@ def render_brief_pdf(brief: dict[str, Any]) -> bytes:
             y, _ = doc.wrapped_text(x0, y, esc_line, W, size=6.8, leading=8.2, bold=False, rgb=col, max_lines=2)
             shown_count += 1
 
-    notice = f"{_remaining_line(brief, shown_count)} Watch list, needs verification: {_watch_line(brief)} Appendix: {brief['appendix_stem']}.pdf"
+    notice = f"{_remaining_line(brief, shown_count)} Watch list, needs verification: {_watch_line(brief)} {brief.get('appendix_note') or 'Appendix: ' + brief['appendix_stem'] + '.pdf'}"
     top = y + 7
     y, _ = doc.wrapped_text(x0, y, notice, W, size=6.8, leading=8.2, bold=True, rgb=RED, max_lines=2)
     doc.file_link = (x0, y + 5, x0 + W, top, f"appendix/{brief['appendix_stem']}.pdf")

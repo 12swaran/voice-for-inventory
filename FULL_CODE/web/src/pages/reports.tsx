@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "react-router"
-import { BarChart3, ChevronDown, Download, Eye, FileArchive, FileText, TriangleAlert } from "lucide-react"
+import { BarChart3, ChevronDown, Download, Eye, FileArchive, FileText, Mail, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TrendChart, UrgencyBars, WeekBars } from "@/components/charts"
 import { Change, Empty, ErrorNote, Loading, PageHeader, Section, Stat, UrgencyBadge, plural, when } from "@/components/shared"
 import { useView, ViewTabs } from "@/components/views"
+import { EmailTeams } from "@/components/team-email"
 import { href, type Option, type Problem, type WeekPoint } from "@/lib/api"
 import { useScope, useScoped } from "@/lib/scope"
 
@@ -31,6 +32,7 @@ type CompareAnswer = {
 const VIEWS = [
   { value: "brief", label: "This week's report", icon: FileText },
   { value: "compare", label: "Compare regions", icon: BarChart3 },
+  { value: "email", label: "Email the teams", icon: Mail },
 ]
 
 function Metrics({ items }: { items: Metric[] }) {
@@ -201,7 +203,7 @@ export default function ReportsPage() {
     <>
       <PageHeader title="Reports" description={`A one-page summary for each region, ready to download and share. Week of ${weekLabel}.`} />
       <ViewTabs views={VIEWS} value={view} onChange={setView} />
-      {view === "brief" ? <Brief /> : <Compare />}
+      {view === "brief" ? <Brief /> : view === "compare" ? <Compare /> : <EmailTeams />}
     </>
   )
 }

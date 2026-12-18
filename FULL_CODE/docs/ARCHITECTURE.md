@@ -20,7 +20,7 @@ feedback.csv -> classifier -> store resolution -> weekly counts -> H_final detec
 | Incidents | `FULL_CODE/voice/incidents.py` | Joins reports of the same problem across channels |
 | Briefs | `FULL_CODE/voice/reports.py` | One-page HTML and PDF, appendices, weekly reconciliation |
 | Website | `FULL_CODE/web/` (React, Tailwind CSS and shadcn/ui), built into `FULL_CODE/web/dist/`, started by `FULL_CODE/dashboard.py` | Eight pages in plain words; corrections go to a local SQLite file. The built pages are committed, so running it needs only Python |
-| API | `FULL_CODE/api/main.py`, with `FULL_CODE/api/dashboard.py` and `FULL_CODE/api/workspace.py` | Serves the website and the JSON it shows under `/api`, plus the original read-only results and `POST /classify`; answers only to this computer |
+| API | `FULL_CODE/api/main.py`, with `FULL_CODE/api/dashboard.py`, `FULL_CODE/api/workspace.py` and `FULL_CODE/api/team_mail.py` (team emails) | Serves the website and the JSON it shows under `/api`, plus the original read-only results and `POST /classify`; answers only to this computer |
 
 ## 2. Classifier decisions
 

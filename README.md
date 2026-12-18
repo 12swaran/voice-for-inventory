@@ -52,6 +52,16 @@ python -m pip install -r FULL_CODE/requirements.txt
 
 **Optional Gemini setup.** Put `GHOST_MANAGER_API_KEY=your_key_here` in the private `FULL_CODE/.env` file or set the environment variable. Use a separate key from Ask Zenvo. Ghost Manager uses Gemini Flash-Lite to select checks, supporting references and a possible explanation. Only aggregate findings, issue codes, topic labels and anonymous evidence references go to Gemini. Python verifies references and supplies the final wording, owner and next step. With no key, a failed request or an unsupported response, local checks complete the report. A report shows which mode produced it. Use **Retry with Gemini** on an offline report after service recovers. The official command-line detector runs offline.
 
+**Emailing the teams.** **Reports → Email the teams** sends each team (Store Ops, Supply Chain, Merchandising, Digital, HR) the problems it handles that week, from every region, with a one-page team report attached. Type each team's addresses once under **Who gets each team's email**; they are saved in `FULL_CODE/local_state/` on this computer only. Press **Preview** to read an email, tick the teams and press **Send**: nothing goes out until you confirm. Emails are sent with [EmailJS](https://www.emailjs.com/) from your own account. Put its three IDs in the private `FULL_CODE/.env` file:
+
+```
+EMAILJS_PUBLIC_KEY=...
+EMAILJS_SERVICE_ID=...
+EMAILJS_TEMPLATE_ID=...
+```
+
+Then set up the template once in the EmailJS dashboard, as described in `FULL_CODE/web/README.md`.
+
 **Warnings → Store replay** covers store and regional mentions through the selected reporting week. It opens a current alert when possible. Otherwise, it starts at the first alert for the store and issue with the largest observed count on an alert week. When there are no alerts, it shows a priority issue or the escalation rate. Moving the replay leaves the dashboard filters unchanged. Use **Open evidence from a replay week** to switch the workspace to an alert date. The dashboard loads the local files in `FULL_CODE/ui/` and needs no external graphics service.
 
 **4. Official evaluator.**

@@ -18,6 +18,10 @@ Start with `python FULL_CODE/dashboard.py`. Process any alternative dataset befo
 4. **Try it (60 s).** Test a complaint the judges invent. Then switch to the alternative dataset and show the alerts, taxonomy and reports change without retraining.
 5. **For judges (60 s).** Choose **Use a week that has a warning**. Run the official detector live for 11 May and show "Matches what the dashboard shows: Yes, exactly". In **Find a store → Search all messages**, choose **All weeks** and find `FB-3VUO4DET`. Close on **Scores and precision**.
 
+### Emailing the teams
+
+Open **Reports → Email the teams**. Each team (Store Ops, Supply Chain, Merchandising, Digital, HR) has its own email for the week, from every region. Press **Preview** on Store Ops to show the plain list and the attached one-page team report. Put your own address on a team, tick it and press **Send 1 email**; the confirm step names every recipient before anything goes out.
+
 ### Ghost Manager demo
 
 Open **For judges → Ghost Manager** and press **Start a practice incident**. The classifier and warning finder run on a copy of the original week of 21 September. Six simulated reviews and six simulated shift notes change the Gariahat case. Watch the store indicator and live results, then open a cited ID under **Evidence**. Press **Reset** to clear it.
