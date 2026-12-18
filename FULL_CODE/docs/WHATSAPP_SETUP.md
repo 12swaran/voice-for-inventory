@@ -84,10 +84,16 @@ The second is the webhook server, on 127.0.0.1:8000:
    ```
 
    It prints an address like `https://something-random.trycloudflare.com`. That address changes every time you restart the tunnel.
+
+   If ngrok is already set up on your computer, `ngrok http 8000` does the same job.
 3. In Meta, open **WhatsApp → Configuration → Webhook → Edit** and enter:
    - **Callback URL:** `https://something-random.trycloudflare.com/webhook`
    - **Verify token:** the same value as `WHATSAPP_VERIFY_TOKEN`
+   In Meta's newer layout this page is under **Use cases → Connect with customers through WhatsApp → Customize → Configuration**.
 4. Press **Verify and save**, then **subscribe** to the `messages` field.
+5. Link your app to your WhatsApp Business Account, once. On a test number Meta often skips this, and then your real messages never reach the webhook, even though Meta's **Test** button works. In Graph API Explorer, with your app and token, send **POST** to `<WHATSAPP_BUSINESS_ACCOUNT_ID>/subscribed_apps`. A **GET** to the same path should then list your app.
+
+You do not need anything under **Production setup** (registering your own number, payment, business verification) for the demo.
 
 Every call Meta makes is checked against `X-Hub-Signature-256` using the app secret. Calls without a valid signature are refused.
 
@@ -110,6 +116,7 @@ You can type any of these instead of pressing buttons: `menu`, `report`, `top is
 | "Meta refused the number: add it as a test recipient" | Add the number under **To** in API Setup and confirm the code. |
 | "Please send Hi SAFFRON…" | The 24-hour window is closed. Send any message from the phone. |
 | Meta says the webhook could not be verified | Check that the webhook server and the tunnel are both running, that the URL ends in `/webhook`, and that the verify token matches exactly. |
+| Meta's **Test** button reaches the webhook, but messages from the phone never do | Your app is not linked to the WhatsApp Business Account. Do step 4.5 (`subscribed_apps`). |
 | Replies stop arriving after a restart | The tunnel address changed. Paste the new one into Meta. |
 | "Not known if it went" | WhatsApp did not answer in time. The message is never resent automatically, so check the phone before sending again. |
 

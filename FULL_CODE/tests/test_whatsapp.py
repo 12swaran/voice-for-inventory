@@ -40,10 +40,13 @@ class FakeMeta:
     """Stands in for graph.facebook.com and records every request."""
 
     def __init__(self):
-        self.sent, self.fail_with = [], None
+        self.sent, self.fail_with, self.fail_next, self.calls = [], None, [], 0
 
     def request(self, method, url, headers=None, timeout=None, **kw):
         assert headers == {"Authorization": f"Bearer {TOKEN}"} and timeout
+        self.calls += 1
+        if self.fail_next:
+            raise self.fail_next.pop(0)
         if self.fail_with:
             if isinstance(self.fail_with, Exception):
                 raise self.fail_with
@@ -284,6 +287,42 @@ def test_errors_are_recorded_and_a_timeout_is_never_resent(env):
     with db.connect() as con:
         assert db.one(con, "SELECT status FROM briefings")["status"] == "uncertain"
         assert [r["status"] for r in db.rows(con, "SELECT status FROM outgoing_messages")] == ["uncertain"]
+    meta.fail_with = None
+
+
+def test_a_stalled_connection_is_tried_once_more_because_nothing_was_sent(env):
+    _, meta = env
+    open_window()
+    stall = requests.exceptions.ReadTimeout(f"Read timed out. (read timeout={wa_client.CONNECT_TIMEOUT})")
+    meta.fail_next = [stall]
+    dispatch.create_and_send(WEEK, None, STORE, None)
+    assert meta.calls == 2 and len(meta.sent) == 1
+    with db.connect() as con:
+        assert db.one(con, "SELECT status FROM briefings")["status"] != "uncertain"
+    meta.fail_next = [stall, stall]
+    with pytest.raises(WhatsAppError) as e:
+        dispatch.send_test()
+    assert e.value.kind == "network" and "nothing was sent" in str(e.value)
+    meta.fail_next = [requests.exceptions.ReadTimeout(f"Read timed out. (read timeout={wa_client.READ_TIMEOUT})")]
+    calls = meta.calls
+    with pytest.raises(WhatsAppError) as e:
+        dispatch.send_test()
+    assert e.value.kind == "uncertain" and meta.calls == calls + 1
+
+
+def test_the_briefing_footer_has_only_text(env):
+    _, meta = env
+    open_window()
+    dispatch.create_and_send(WEEK, None, STORE, None)
+    footer = next(m for m in meta.sent if m["type"] == "interactive")["interactive"]["footer"]
+    assert footer == {"text": "Steps are suggestions, not rules"}
+    with pytest.raises(WhatsAppError):
+        wa_client.validate({"type": "interactive", "interactive": {"type": "button", "body": {"text": "x"}, "footer": {"type": "text", "text": "y"},
+                                                                "action": {"buttons": [{"type": "reply", "reply": {"id": "a", "title": "A"}}]}}})
+
+
+def test_meta_errors_are_explained(env):
+    _, meta = env
     meta.fail_with = FakeResponse(401, {"error": {"code": 190, "message": "Session expired"}})
     with pytest.raises(WhatsAppError) as e:
         dispatch.send_test()

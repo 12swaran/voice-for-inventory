@@ -1,10 +1,12 @@
 """Sends messages through the official Meta WhatsApp Cloud API: https://graph.facebook.com/{version}/{phone_number_id}/messages
 
 A message is recorded as "accepted" when Meta returns its id; "sent", "delivered" and "read" only come later from the
-webhook. If a request times out we cannot know whether it went, so it is recorded as "uncertain" and never resent
-automatically. Every number is checked by contact_manager, so nothing can reach anyone but the allowed recipient.
+webhook. If a request times out after it was sent we cannot know whether it went, so it is recorded as "uncertain" and
+never resent automatically. A timeout while connecting means nothing reached Meta, so that one request is tried once more. Every number is checked by contact_manager, so nothing can reach anyone but the allowed recipient.
 """
 from __future__ import annotations
+
+import re
 
 import requests
 
@@ -12,10 +14,23 @@ from whatsapp_agent import database as db
 from whatsapp_agent.config import GRAPH_URL, WINDOW_CLOSED, Settings, mask
 from whatsapp_agent.contact_manager import recipient
 
-TIMEOUT = (5, 20)                  # connect, read (seconds)
+CONNECT_TIMEOUT, READ_TIMEOUT = 10, 30       # seconds; kept different so a stalled TLS handshake can be told apart
+TIMEOUT = (CONNECT_TIMEOUT, READ_TIMEOUT)
 MAX_MEDIA_BYTES = 16 * 1024 * 1024
 LIMITS = {"body": 1024, "text": 4096, "header": 60, "footer": 60, "button_title": 20, "button_id": 200,
           "list_button": 20, "row_title": 24, "row_description": 72, "row_id": 200, "caption": 1024, "filename": 240}
+
+
+def _never_sent(exc: requests.exceptions.Timeout) -> bool:
+    """True when the timeout happened before the request left this computer.
+
+    requests reports a stalled TLS handshake as a ReadTimeout carrying the *connect* limit ("read timeout=10"), so the
+    limit in the message tells a handshake stall apart from Meta not answering a request it already received.
+    """
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return True
+    found = re.search(r"read timeout=([\d.]+)", str(exc))
+    return bool(found) and float(found.group(1)) == CONNECT_TIMEOUT
 
 
 class WhatsAppError(Exception):
@@ -43,6 +58,8 @@ def validate(payload: dict) -> dict:
         if "header" in i:
             _check(i["header"]["text"], "header", "The heading")
         if "footer" in i:
+            if set(i["footer"]) != {"text"}:
+                raise WhatsAppError("rejected", "The footer may only contain text.")
             _check(i["footer"]["text"], "footer", "The footer")
         if i["type"] == "button":
             buttons = i["action"]["buttons"]
@@ -112,14 +129,17 @@ class Client:
             raise WhatsAppError("not_configured", f"Add {', '.join(self.cfg.missing)} to FULL_CODE/.env.")
 
     def _request(self, method: str, url: str, **kw):
-        try:
-            response = self.http.request(method, url, headers=self._headers(), timeout=TIMEOUT, **kw)
-        except requests.exceptions.ConnectTimeout as exc:
-            raise WhatsAppError("network", "Could not reach WhatsApp. Check the internet connection.") from exc
-        except requests.exceptions.Timeout as exc:
-            raise WhatsAppError("uncertain", "WhatsApp did not answer in time, so it is not known whether the message went. Check the phone before sending again.") from exc
-        except requests.exceptions.ConnectionError as exc:
-            raise WhatsAppError("network", "Could not reach WhatsApp. Check the internet connection.") from exc
+        for attempt in (1, 2):
+            try:
+                response = self.http.request(method, url, headers=self._headers(), timeout=TIMEOUT, **kw)
+                break
+            except requests.exceptions.Timeout as exc:
+                if not _never_sent(exc):
+                    raise WhatsAppError("uncertain", "WhatsApp did not answer in time, so it is not known whether the message went. Check the phone before sending again.") from exc
+                if attempt == 2:
+                    raise WhatsAppError("network", "Could not reach WhatsApp, so nothing was sent. Check the internet connection and try again.") from exc
+            except requests.exceptions.ConnectionError as exc:
+                raise WhatsAppError("network", "Could not reach WhatsApp. Check the internet connection.") from exc
         if response.status_code >= 400:
             raise _error_from(response)
         return response
@@ -162,7 +182,7 @@ class Client:
         if header:
             inter["header"] = {"type": "text", "text": header}
         if footer:
-            inter["footer"] = {"type": "text", "text": footer}
+            inter["footer"] = {"text": footer}          # unlike the header, Meta refuses a "type" here
         return self.send({"type": "interactive", "interactive": inter}, **kw)
 
     def choice_list(self, body: str, button: str, rows: list[tuple[str, str, str]], *, header: str | None = None, **kw) -> str:

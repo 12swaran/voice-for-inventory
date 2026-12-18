@@ -44,9 +44,12 @@ Last updated 18 Dec 2026.
 
 - **Full test suite:** 214 passed. Nothing in the tests contacts Meta.
 - **Website:** the view loads with no settings and lists the missing `.env` lines. The preview matches the store page.
+- **Real send (19 Dec 2026):** with real Meta settings, the `hello_world` test went from Meta's test number to the demo number, and it arrived on the phone. Note that the token from API Setup lasts only about 24 hours.
+- **Two-way messages (19 Dec 2026):** through an ngrok tunnel, the phone's "Hi SAFFRON" and "menu" reached the webhook with valid signatures, the menu reply arrived, and Meta's sent, delivered and read receipts were recorded. This needed the app linked to the WhatsApp Business Account (`subscribed_apps`). The first reply was recorded as "not known if it went" after a one-time network stall, and it was not resent.
+- **Briefing on a real phone (19 Dec 2026):** a briefing sent from the website arrived. **Acknowledge** and **View Evidence** worked, and so did the typed commands "Hii", "Menu" and "Compare". All 7 replies were delivered and read. Two fixes came out of this test. First, Meta refuses a `type` key in a button message's footer. Second, a stalled TLS handshake was being reported as "not known if it went". It is now recognised as "nothing was sent" and tried once more.
 
 ## Not checked yet
 
-- **Real delivery:** no message has been sent to a real phone. That needs the Meta settings in `.env`, the webhook server and the tunnel, and an explicit go-ahead to send.
+- **Reporting a fix on a real phone:** Report Fixed → Confirm on the phone, then **Mark checked** on the website. The fake-Meta tests cover it.
 - **Voice notes:** not tried end to end. ffmpeg and whisper.cpp are not installed on this computer.
 - **AI reading:** not tried against the live Gemini API. Only the checking code is tested.
