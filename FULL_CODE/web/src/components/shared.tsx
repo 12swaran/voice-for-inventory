@@ -29,7 +29,7 @@ export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?
     check: "bg-soon-soft text-soon",
     done: "bg-calm-soft text-calm",
   }[tone]
-  return <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium", cls)}>{children}</span>
+  return <span className={cn("inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium", cls)}>{children}</span>
 }
 
 /** A number that counts up when it first appears and springs to its new value when it changes. */

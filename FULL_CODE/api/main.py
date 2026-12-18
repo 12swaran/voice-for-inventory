@@ -100,11 +100,12 @@ async def _timing(request: Request, call_next):
     return response
 
 
-from api import dashboard, team_mail, workspace  # noqa: E402  (they import this package's siblings)
+from api import dashboard, dispatch, team_mail, workspace  # noqa: E402  (they import this package's siblings)
 
 app.include_router(dashboard.router)
 app.include_router(workspace.router)
 app.include_router(team_mail.router)
+app.include_router(dispatch.router)
 
 
 def _page() -> FileResponse:

@@ -62,6 +62,8 @@ EMAILJS_TEMPLATE_ID=...
 
 Then set up the template once in the EmailJS dashboard, as described in `FULL_CODE/web/README.md`.
 
+**WhatsApp briefings (optional).** **Reports → Send on WhatsApp** (SAFFRON Dispatch) sends a store manager this week's briefing on WhatsApp through the official Meta Cloud API. The manager answers with buttons (Acknowledge, View Evidence, Report Fixed, Need Help) or typed commands, and the answers show up on the same page. It is off until you add the Meta settings to `FULL_CODE/.env`. In demo mode, it only ever messages the one number you set there. Setup steps are in `FULL_CODE/docs/WHATSAPP_SETUP.md`.
+
 **Warnings → Store replay** covers store and regional mentions through the selected reporting week. It opens a current alert when possible. Otherwise, it starts at the first alert for the store and issue with the largest observed count on an alert week. When there are no alerts, it shows a priority issue or the escalation rate. Moving the replay leaves the dashboard filters unchanged. Use **Open evidence from a replay week** to switch the workspace to an alert date. The dashboard loads the local files in `FULL_CODE/ui/` and needs no external graphics service.
 
 **4. Official evaluator.**
