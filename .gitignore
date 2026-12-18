@@ -40,3 +40,6 @@ FULL_CODE/artifacts/taxonomy.csv
 /PROJECT_STATUS.md
 
 /data
+
+# Local Claude Code settings (preview launch config)
+.claude/

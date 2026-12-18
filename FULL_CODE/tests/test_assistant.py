@@ -9,7 +9,6 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 from google.genai import errors, types
-from streamlit.testing.v1 import AppTest
 
 from voice import ask_tools as t
 from voice import assistant as a
@@ -20,9 +19,9 @@ URGENCY_WORDS = {"Fix today", "Fix within a day", "Fix this week", "Minor"}
 
 @pytest.fixture(scope="module")
 def data():
-    import app  # the website's own loader adds the columns the pages and the assistant use
+    from voice import dashboard_data as dd  # the website's own loader adds the columns the pages and the assistant use
 
-    m, alerts, _ = app.load_artifacts(app.ART, app._artifacts_cache_token(app.ART))
+    m, alerts, _ = dd.load_artifacts(dd.ART)
     return m, alerts
 
 
@@ -307,34 +306,35 @@ def test_no_ai_set_up_says_how_to_fix_it(ctx):
 
 
 # ---------------------------------------------------------------- the page
-def test_ask_page_answers_with_the_messages_behind_it():
+@pytest.fixture
+def web(monkeypatch):
+    from fastapi.testclient import TestClient
+    from api import workspace
+    from api.main import app
+    with TestClient(app) as c:
+        yield c, workspace, monkeypatch
+
+
+def test_ask_page_answers_with_the_messages_behind_it(web):
+    client, workspace, monkeypatch = web
     a.clear_saved_answers()
     fake = FakeGemini()
-    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
-    at.session_state["ask_providers"] = [a.GeminiProvider("k", client=fake)]
-    at.run()
-    at.radio(key="workspace_page").set_value("Ask").run()
-    assert not at.exception
-    assert any("sent to Google (Gemini)" in str(c.value) for c in at.caption)
-    at.button(key="ask_example_1").click().run()
-    assert not at.exception
-    assert any("Saffron Express Baner" in str(x.value) for x in at.markdown)
-    html = "".join(str(h.value) for h in at.get("html"))
-    assert 'class="k-inbox"' in html and "Read aloud" in html
-    at.chat_input(key="ask_input").set_value("And last week?").run()
-    assert not at.exception
-    assert len(at.session_state["ask_history"]) == 4
+    monkeypatch.setattr(workspace, "providers_override", [a.GeminiProvider("k", client=fake)])
+    info = client.get("/api/ask/info").json()
+    assert info["ready"] and "sent to Google (Gemini)" in info["privacy"]
+    first = client.post("/api/ask", json={"question": info["examples"][1], "week": "2026-05-18"}).json()
+    assert "Saffron Express Baner" in first["text"] and first["evidence"] and first["evidence_total"] >= len(first["evidence"])
+    history = [{"role": "user", "content": info["examples"][1]}, {"role": "assistant", "content": first["text"]}]
+    second = client.post("/api/ask", json={"question": "And last week?", "history": history, "week": "2026-05-18"}).json()
+    assert "error" not in second
     sent = fake.calls[-2]["contents"]
     assert [c.role for c in sent] == ["user", "model", "user"]
-    at.button(key="ask_clear").click().run()
-    assert at.session_state["ask_history"] == []
 
 
-def test_ask_page_explains_a_missing_key():
-    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
-    at.session_state["ask_providers"] = []
-    at.run()
-    at.radio(key="workspace_page").set_value("Ask").run()
-    at.button(key="ask_example_0").click().run()
-    assert not at.exception
-    assert any("GEMINI_API_KEY" in str(w.value) for w in at.warning)
+def test_ask_page_explains_a_missing_key(web):
+    client, workspace, monkeypatch = web
+    monkeypatch.setattr(workspace, "providers_override", [])
+    info = client.get("/api/ask/info").json()
+    assert not info["ready"] and "GEMINI_API_KEY" in info["not_set_up"]
+    r = client.post("/api/ask", json={"question": "What should I fix first this week?"}).json()
+    assert r["error"] == "not_set_up" and "GEMINI_API_KEY" in r["error_text"]

@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from voice import assistant, ghost, ghost_jobs
-from voice.ghost_ui import download_html
+from voice.ghost_report import download_html
 
 BASE = Path(__file__).resolve().parents[1]
 

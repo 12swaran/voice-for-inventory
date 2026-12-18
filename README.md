@@ -40,9 +40,9 @@ python -m pip install -r FULL_CODE/requirements.txt
 |---|---|---|---|
 | Build | `python FULL_CODE/build.py --data data --no-submission` | `FULL_CODE/artifacts/`: results, 156 briefs (HTML and PDF), appendices | 1.5 min |
 | Test | `python -m pytest FULL_CODE/tests -q` | `0 failed` | 5 min |
-| Website | `python FULL_CODE/dashboard.py` | opens in the browser, on this computer only; stop with Ctrl+C | seconds |
+| Website | `python FULL_CODE/dashboard.py` | opens http://127.0.0.1:8600 in the browser, on this computer only; stop with Ctrl+C. Needs only Python: the pages are built in advance | seconds |
 | Detector, one week | `python FULL_CODE/detect.py --feedback data/feedback.csv --as-of 2026-05-24 --out week.csv` | `week.csv` with 1 alert | 5 s |
-| API (optional) | `python FULL_CODE/api/main.py` | http://127.0.0.1:8600 | seconds |
+| Server only (optional) | `python FULL_CODE/api/main.py` | the same website and its JSON API at http://127.0.0.1:8600, without opening a browser | seconds |
 
 *Apple M5, 24 GB, nothing else running. An earlier version took up to 4 times longer on a busy Windows laptop. If you skip the build, the tests run it for you the first time.
 

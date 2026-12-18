@@ -1,37 +1,31 @@
-"""Launch Streamlit with the dashboard's explicit accessible light theme."""
+"""Start the Zenvo website and open it in the browser.
+
+The Python server (api/main.py) serves both the finished pages in web/dist and the data they show, at one address on this
+computer only. Nothing else needs to be installed: the pages were built in advance.
+
+    python FULL_CODE/dashboard.py              # opens http://127.0.0.1:8600
+    python FULL_CODE/dashboard.py --no-browser
+"""
 from __future__ import annotations
 
 from pathlib import Path
 import subprocess
 import sys
+import threading
+import webbrowser
 
-THEME_ARGS = [
-    "--theme.base",
-    "light",
-    "--theme.primaryColor",
-    "#006f66",
-    "--theme.backgroundColor",
-    "#f8f8f3",
-    "--theme.secondaryBackgroundColor",
-    "#ffffff",
-    "--theme.textColor",
-    "#102f32",
-]
+URL = "http://127.0.0.1:8600"
 
 
-def build_launch_command(extra_args: list[str] | None = None) -> list[str]:
-    """Return the Streamlit launch command with explicit light-theme flags."""
-    app = Path(__file__).with_name("app.py")
-    return [
-        sys.executable,
-        "-m",
-        "streamlit",
-        "run",
-        str(app),
-        *THEME_ARGS,
-        *(extra_args or []),
-    ]
+def build_launch_command() -> list[str]:
+    """The command that starts the website's server with this Python."""
+    return [sys.executable, str(Path(__file__).resolve().parent / "api" / "main.py")]
 
 
 if __name__ == "__main__":
-    raise SystemExit(subprocess.call(build_launch_command(sys.argv[1:])))
+    if "--no-browser" not in sys.argv[1:]:
+        threading.Timer(2.0, webbrowser.open, [URL]).start()
+    try:
+        raise SystemExit(subprocess.call(build_launch_command()))
+    except KeyboardInterrupt:
+        raise SystemExit(0)

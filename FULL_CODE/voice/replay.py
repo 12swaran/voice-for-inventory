@@ -1,9 +1,7 @@
 """Historical playback of feedback composition and evidence-backed alerts."""
-import json
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 
 from voice.actions import get_action_details
 from voice.escalation import is_escalated
@@ -40,13 +38,6 @@ def series(data, alerts, cutoff, scope):
         flags = alerts[alerts.store_id == sid]
         add(f"{flags.store_name.iloc[0]} · {sid}", data[data.store_id_resolved == sid], flags)
     return tracks
-
-
-def render_rates(data, alerts, week, scope):
-    tracks = series(data, alerts, week, scope)
-    if tracks:
-        payload = json.dumps(tracks, allow_nan=False).replace("<", r"\u003c")
-        st.iframe(template("rates").replace("__TRACKS__", payload), height="content", alt="Weekly escalation replay")
 
 
 def template(name):
@@ -121,16 +112,3 @@ def replay_data(data, alerts, cutoff, focus_store=None):
     if not stories:
         return None
     return dict(dates=[d.strftime("%d %b %Y") for d in weeks], stories=stories, groups=list(groups.values()))
-
-
-def render_replay(data, alerts, week, region, focus_store=None):
-    scoped = data if focus_store is None else data[data.store_id_resolved.eq(focus_store)]
-    story = replay_data(data, alerts, week, focus_store)
-    if story:
-        payload = json.dumps(story, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
-        st.iframe(template("replay").replace("__DATA__", payload), height="content",
-                  alt="Zenvo weekly store and region replay")
-        with st.expander("Compare weekly escalation rates"):
-            render_rates(scoped, alerts, week, region)
-    else:
-        render_rates(scoped, alerts, week, region)

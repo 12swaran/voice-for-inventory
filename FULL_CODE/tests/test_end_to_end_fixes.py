@@ -23,7 +23,7 @@ if str(FULL_CODE) not in sys.path:
     sys.path.insert(0, str(FULL_CODE))
 
 from conftest import DATA
-import app as dashboard_app
+from voice import dashboard_data as dashboard_app
 from voice import workflow as voice_workflow
 from voice.datasets import (
     REQUIRED_FILES,
@@ -39,11 +39,27 @@ from voice.workflow import (
 from vos_classifier import classify_feedback
 
 
-def go(at, page: str, view: str | None = None) -> None:
-    """Open a workspace and, when it has several views, one of them."""
-    at.radio(key="workspace_page").set_value(page).run(timeout=30)
-    if view:
-        [r for r in at.main.radio if r.label == "View"][0].set_value(view).run(timeout=30)
+@pytest.fixture
+def web(tmp_path, monkeypatch):
+    """The website's API with its own 'which data is open' file, and no background Ghost Manager runs."""
+    import time
+    from fastapi.testclient import TestClient
+    from api import workspace
+    from api.main import app
+
+    monkeypatch.setattr(dashboard_app, "STATE_FILE", tmp_path / "active_dataset.json")
+    monkeypatch.setattr(workspace, "_investigate_all", lambda: None)
+
+    def wait(client, job_id: str) -> dict:
+        for _ in range(600):
+            state = client.get(f"/api/jobs/{job_id}").json()
+            if state["done"]:
+                return state
+            time.sleep(0.2)
+        raise AssertionError("job did not finish")
+
+    with TestClient(app) as c:
+        yield c, wait
 
 
 def _sha256(path: Path) -> str:
@@ -168,11 +184,10 @@ def _make_regional_subset_dataset(
 
 
 # ==============================================================================
-# Fix 1: AppTest Dataset Manager (local dir, ZIP upload, cache & DB isolation, reset)
+# Fix 1: Dataset switching on the website (local dir, ZIP upload, cache & DB isolation, reset)
 # ==============================================================================
-def test_fix1_apptest_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch):
-    from streamlit.testing.v1 import AppTest
-
+def test_fix1_website_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch, web):
+    client, wait = web
     monkeypatch.setenv("VOS_DATASETS_DIR", str(tmp_path / "datasets_store"))
     monkeypatch.delenv("VOS_WORKFLOW_DB", raising=False)
     orig_db_tmp = tmp_path / "orig_workflow.db"
@@ -192,162 +207,109 @@ def test_fix1_apptest_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch):
 
     created_db_dirs: list[Path] = []
     try:
-        at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
-        assert not at.exception
-        assert at.session_state["vos_dataset_key"] == "original"
+        assert client.get("/api/meta").json()["dataset"]["key"] == "original"
 
-        # Invalid local directory must disable Process Dataset and preserve active state.
-        go(at, "Data workspace", "Switch dataset")
-        src_sb = [s for s in at.selectbox if s.label == "Dataset source"][0]
-        src_sb.set_value("Alternative local directory").run(timeout=30)
-        assert not at.exception
-        path_in = [t for t in at.text_input if t.label == "Local dataset directory path"][0]
-        path_in.set_value(str(tmp_path / "non_existent_dir")).run(timeout=30)
-        assert not at.exception
-        [b for b in at.button if b.label == "Preview & validate dataset"][0].click().run(timeout=30)
-        assert not at.exception
-        proc_btn = [b for b in at.button if b.label == "Process Dataset"][0]
-        assert proc_btn.disabled is True
-        assert any("does not exist" in e.value for e in at.error)
-        assert at.session_state["vos_dataset_key"] == "original"
+        # An invalid local directory is refused and the open data does not change.
+        bad = client.post("/api/datasets/check", json={"path": str(tmp_path / "non_existent_dir")})
+        assert bad.status_code == 200 and not bad.json()["validation"]["ok"]
+        assert any("does not exist" in e for e in bad.json()["validation"]["errors"])
+        assert client.get("/api/meta").json()["dataset"]["key"] == "original"
 
-        # Load Dataset A via Alternative local directory.
-        [t for t in at.text_input if t.label == "Local dataset directory path"][0].set_value(str(ds_a_dir)).run(timeout=30)
-        [t for t in at.text_input if t.label == "Dataset name (optional)"][0].set_value(ds_a_name).run(timeout=30)
-        [b for b in at.button if b.label == "Preview & validate dataset"][0].click().run(timeout=30)
-        assert not at.exception
-        assert any("Validation passed" in s.value for s in at.success)
-        prev_metrics = {m.label: m.value for m in at.metric}
-        assert prev_metrics["Preview rows"] == f"{len(fb_a):,}"
+        # Load Dataset A from a local directory.
+        checked = client.post("/api/datasets/check", json={"path": str(ds_a_dir)}).json()
+        assert checked["validation"]["ok"] and checked["validation"]["summary"]["rows"] == len(fb_a)
+        job = client.post("/api/datasets/process", json={"dir": checked["dir"], "name": ds_a_name}).json()["job"]
+        assert wait(client, job)["error"] is None
 
-        proc_btn = [b for b in at.button if b.label == "Process Dataset"][0]
-        assert proc_btn.disabled is False
-        proc_btn.click().run(timeout=60)
-        assert not at.exception
-
-        key_a = at.session_state["vos_dataset_key"]
-        art_a = Path(at.session_state["vos_artifacts_dir"])
+        active = dashboard_app.active_dataset()
+        key_a, art_a = active["dataset_key"], Path(active["artifacts_dir"])
         db_a = dataset_db_path(key_a)
         assert db_a is not None
         created_db_dirs.append(db_a.parent)
-
         assert key_a != "original"
         assert (tmp_path / "datasets_store") in art_a.parents
-        assert (art_a / "taxonomy.csv").is_file()
-        assert (art_a / "dataset_meta.json").is_file()
-        assert any(ds_a_name in c.value for c in at.caption)
-        assert any(ds_a_name in c.value for c in at.caption)
-        assert any("Build time:" in c.value for c in at.caption)
+        assert (art_a / "taxonomy.csv").is_file() and (art_a / "dataset_meta.json").is_file()
+        meta = client.get("/api/meta").json()
+        assert meta["dataset"]["name"] == ds_a_name and not meta["dataset"]["original"]
 
-        # Metrics reflect Dataset A's latest week (NOT original 39,769 dataset).
+        # Numbers come from Dataset A's latest week (NOT the original 39,769 messages).
         last_week_start = pd.to_datetime(fb_a["created_at"]).max().to_period("W-SUN").start_time
         expected_wk_rows = int((pd.to_datetime(fb_a["created_at"]) >= last_week_start).sum())
-        go(at, "Weekly reports", "Compare regions")
-        exec_metrics = {m.label: m.value for m in at.metric}
-        assert exec_metrics["Feedback"] == f"{expected_wk_rows:,}"
+        metrics = {m["label"]: m["value"] for m in client.get("/api/compare").json()["metrics"]}
+        assert metrics["Messages"] == expected_wk_rows
 
-        # Region selector only reflects Dataset A's regions (North, East).
-        reg_options = list(at.selectbox(key="region_filter").options)
-        assert set(reg_options) == {"Every region", "East", "North", "Online orders (no store)"}   # shown names
+        # The region choices only hold Dataset A's regions.
+        assert {r["label"] for r in meta["regions"]} == {"Every region", "East", "North", "Online orders (no store)"}
 
-        # Regional intelligence renders HTML/PDF download buttons from art_a/reports.
-        go(at, "Weekly reports", "Brief")
-        assert not at.exception
-        dl_labels = [b.label for b in at.get("download_button")]
-        assert any("Brief (HTML)" in lbl for lbl in dl_labels)
-        assert any("Brief (PDF)" in lbl for lbl in dl_labels)
+        # Weekly reports were written for Dataset A.
+        files = {f["kind"] for f in client.get("/api/reports").json()["files"] if f["available"]}
+        assert {"brief_pdf", "brief_html"} <= files
         assert len(list((art_a / "reports").glob("*.html"))) == 18      # six weeks: two regions and the chain-wide brief
         assert len(list((art_a / "reports").glob("*.pdf"))) == 18
 
-        # Verify remaining pages (Emerging, Store, Feedback explorer) also render cleanly on Dataset A.
-        for extra_page in ("Emerging issues", "Explore", "Action centre"):
-            go(at, extra_page)
-            assert not at.exception, f"Exception on {extra_page}: {at.exception}"
+        # Every page's data answers on Dataset A.
+        for path in ("/api/home", "/api/fix", "/api/warnings", "/api/stores", "/api/messages", "/api/compare"):
+            assert client.get(path).status_code == 200, path
 
-        # Evaluation & transparency reflects Dataset A metadata and 0 workflow items.
-        go(at, "Evaluation lab", "Method and records")
-        assert not at.exception
-        eval_metrics = {m.label: m.value for m in at.metric}
-        assert eval_metrics["Active dataset"] == ds_a_name
-        assert eval_metrics["Dataset rows"] == f"{len(fb_a):,}"
-        assert eval_metrics["Dataset hash"] == at.session_state["vos_dataset_hash"]
-        assert eval_metrics["Separate human annotations"] == "0"
+        # The judges' records describe Dataset A, with no corrections yet.
+        method = client.get("/api/lab/method").json()
+        assert method["dataset"]["name"] == ds_a_name and method["dataset"]["rows"] == len(fb_a)
+        assert method["dataset"]["hash"] == active["dataset_hash"] and method["corrections"] == 0
 
-        # Save a human correction on Dataset A -> scoped strictly to db_a.
-        go(at, "Action centre", "Needs review")
-        assert not at.exception
-        [s for s in at.selectbox if s.label == "Why it needs checking"][0].set_value("All").run(timeout=30)
-        [t for t in at.text_input if t.label == "Correction reason"][0].set_value("Dataset A isolated note")
-        [b for b in at.button if b.label == "Save human correction"][0].click().run(timeout=30)
-        assert not at.exception
+        # A correction on Dataset A is kept in Dataset A's own records.
+        item = client.get("/api/messages", params={"preset": "review", "when": "all"}).json()["items"][0]
+        assert client.post("/api/corrections", json={"feedback_id": item["id"], "problem_id": item["problem_id"], "severity": "high",
+                                                     "actionable": 1, "reason": "Dataset A isolated note"}).status_code == 200
         assert len(get_human_corrections(db_path=db_a)) == 1
         assert not orig_db_tmp.exists() or workflow_summary(db_path=orig_db_tmp)["human_corrections"] == 0
 
-        # Also test extract_dataset_zip + process_dataset directly AND AppTest file_uploader for Dataset B.
+        # Dataset B from a ZIP upload (also the ZIP reader on its own).
         zip_bytes = _zip_dir(ds_b_dir, subfolder="south_bundle")
         extracted_direct = extract_dataset_zip(zip_bytes, "direct_south.zip")
         assert all((extracted_direct / f).is_file() for f in REQUIRED_FILES)
+        up = client.post("/api/datasets/upload", files={"file": (f"{ds_b_name}.zip", zip_bytes, "application/zip")}).json()
+        assert up["validation"]["ok"]
+        job = client.post("/api/datasets/process", json={"dir": up["dir"], "name": ds_b_name}).json()["job"]
+        assert wait(client, job)["error"] is None
 
-        go(at, "Data workspace", "Switch dataset")
-        [s for s in at.selectbox if s.label == "Dataset source"][0].set_value("Upload dataset ZIP").run(timeout=30)
-        assert not at.exception
-        at.file_uploader[0].set_value((f"{ds_b_name}.zip", zip_bytes, "application/zip")).run(timeout=30)
-        assert not at.exception
-        [t for t in at.text_input if t.label == "Dataset name (optional)"][0].set_value(ds_b_name).run(timeout=30)
-        [b for b in at.button if b.label == "Preview & validate dataset"][0].click().run(timeout=30)
-        assert not at.exception
-        [b for b in at.button if b.label == "Process Dataset"][0].click().run(timeout=60)
-        assert not at.exception
-
-        key_b = at.session_state["vos_dataset_key"]
-        art_b = Path(at.session_state["vos_artifacts_dir"])
+        active_b = dashboard_app.active_dataset()
+        key_b, art_b = active_b["dataset_key"], Path(active_b["artifacts_dir"])
         db_b = dataset_db_path(key_b)
         assert db_b is not None
         created_db_dirs.append(db_b.parent)
+        assert key_b != key_a and art_b.resolve() != art_a.resolve() and db_b.resolve() != db_a.resolve()
+        assert [r["label"] for r in client.get("/api/meta").json()["regions"]] == ["Every region", "South", "Online orders (no store)"]
 
-        assert key_b != key_a
-        assert art_b.resolve() != art_a.resolve()
-        assert db_b.resolve() != db_a.resolve()
-        assert list(at.selectbox(key="region_filter").options) == ["Every region", "South", "Online orders (no store)"]
-
-        # Cache isolation & missing taxonomy strictness for alternative artifacts dir:
+        # A dataset without its taxonomy is refused rather than quietly mixed with another one.
         tax_b_path = art_b / "taxonomy.csv"
         tax_backup = tax_b_path.read_bytes()
         tax_b_path.unlink()
         try:
             with pytest.raises(FileNotFoundError):
-                dashboard_app._load_taxonomy_df(art_b)
+                dashboard_app.load_taxonomy(art_b)
         finally:
             tax_b_path.write_bytes(tax_backup)
 
-        # Dataset B must NOT see Dataset A's workflow status or human correction!
-        go(at, "Evaluation lab", "Method and records")
-        assert not at.exception
-        eval_b = {m.label: m.value for m in at.metric}
-        assert eval_b["Active dataset"] == ds_b_name
-        assert eval_b["Dataset rows"] == f"{len(fb_b):,}"
-        assert eval_b["Separate human annotations"] == "0"
-
-        # Dataset B starts with no corrections; Dataset A keeps its own.
-        go(at, "Action centre", "All complaints")
-        assert not at.exception
+        # Dataset B does not see Dataset A's correction; Dataset A keeps its own.
+        method_b = client.get("/api/lab/method").json()
+        assert method_b["dataset"]["name"] == ds_b_name and method_b["dataset"]["rows"] == len(fb_b) and method_b["corrections"] == 0
         assert len(get_human_corrections(db_path=db_b)) == 0
         assert len(get_human_corrections(db_path=db_a)) == 1
 
-        # Reset to original dataset via the banner button -> restores 39,769 & FULL_CODE/artifacts.
-        [b for b in at.button if b.label == "Reset to original dataset"][0].click().run(timeout=30)
-        assert not at.exception
-        assert at.session_state["vos_dataset_key"] == "original"
-        assert Path(at.session_state["vos_artifacts_dir"]).resolve() == (FULL_CODE / "artifacts").resolve()
-        assert len(at.selectbox(key="report_week").options) == 26
+        # Dataset A is offered to open again (the open one is not listed), and opening it brings back its correction.
+        listed = {d["key"] for d in client.get("/api/datasets").json()["processed"]}
+        assert key_a in listed and key_b not in listed
+        assert client.post("/api/datasets/open", json={"key": key_a}).status_code == 200
+        assert client.get("/api/lab/method").json()["corrections"] == 1
 
-        go(at, "Evaluation lab", "Method and records")
-        assert not at.exception
-        eval_orig = {m.label: m.value for m in at.metric}
-        assert eval_orig["Active dataset"] == "Original competition dataset"
-        assert eval_orig["Dataset rows"] == "39,769"
-        assert eval_orig["Separate human annotations"] == "0"
-        assert eval_orig["Separate human annotations"] == "0"
+        # Back to the original data: 39,769 messages from FULL_CODE/artifacts, 26 weeks.
+        assert client.post("/api/datasets/reset").status_code == 200
+        meta = client.get("/api/meta").json()
+        assert meta["dataset"]["original"] and len(meta["weeks"]) == 26
+        assert dashboard_app.active_artifacts_dir().resolve() == (FULL_CODE / "artifacts").resolve()
+        method_o = client.get("/api/lab/method").json()
+        assert method_o["dataset"]["name"] == "Original competition dataset" and method_o["dataset"]["rows"] == 39769
+        assert method_o["corrections"] == 0
 
         # Protected files untouched
         assert _snapshot_protected_hashes() == hashes_before
@@ -359,8 +321,8 @@ def test_fix1_apptest_local_dir_zip_isolation_and_reset(tmp_path, monkeypatch):
 # ==============================================================================
 # Fix 2: Controlled synthetic taxonomy floor (IT01 low -> high) end-to-end
 # ==============================================================================
-def test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui(tmp_path, monkeypatch):
-    from streamlit.testing.v1 import AppTest
+def test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui(tmp_path, monkeypatch, web):
+    client, wait = web
 
     monkeypatch.setenv("VOS_DATASETS_DIR", str(tmp_path / "datasets_store"))
     monkeypatch.setenv("VOS_WORKFLOW_DB", str(tmp_path / "wf.db"))
@@ -452,22 +414,13 @@ def test_fix2_synthetic_taxonomy_floor_cli_backend_and_ui(tmp_path, monkeypatch)
     assert (it01_enr["policy_floor"] == "high").all()
     assert it01_enr["severity"].isin(["high", "critical"]).all()
 
-    # 4. Load via AppTest Dataset Manager & verify IT01 floor & HIGH severity render in UI.
-    at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
-    go(at, "Data workspace", "Switch dataset")
-    [s for s in at.selectbox if s.label == "Dataset source"][0].set_value("Alternative local directory").run(timeout=30)
-    [t for t in at.text_input if t.label == "Local dataset directory path"][0].set_value(str(syn_dir)).run(timeout=30)
-    [b for b in at.button if b.label == "Process Dataset"][0].click().run(timeout=60)
-    assert not at.exception
-
-    go(at, "Explore", "Search feedback")
-    assert not at.exception
-    [r for r in at.radio if r.label == "Date scope"][0].set_value("Custom date range").run(timeout=30)
-    [ms for ms in at.multiselect if ms.label == "Problem type"][0].set_value(["Checkout & Billing Queue"]).run(timeout=30)
-    assert not at.exception
-    md_text = "\n".join([str(m.value) for m in at.markdown] + [str(h.value) for h in at.get("html")])
-    assert "company minimum for this problem: high" in md_text
-    assert ("<b>Severity:</b> High" in md_text) or ("<b>Severity:</b> Critical" in md_text)
+    # 4. Open it on the website: the IT01 messages show the raised company minimum and a high urgency.
+    job = client.post("/api/datasets/process", json={"dir": str(syn_dir), "name": "TaxFloorIT01"}).json()["job"]
+    assert wait(client, job)["error"] is None
+    found = client.get("/api/messages", params={"when": "all", "issue": "IT01"}).json()
+    assert found["total"] >= 1
+    assert all(i["technical"]["company_minimum"] == "high" and i["severity"] in {"high", "critical"} for i in found["items"])
+    assert client.post("/api/datasets/reset").status_code == 200
 
     assert _sha256(model_path) == model_hash_before
 

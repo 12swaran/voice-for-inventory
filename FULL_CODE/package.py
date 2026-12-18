@@ -20,7 +20,6 @@ EXCLUDED_PARTS = {
     '.pytest_cache',
     '.mypy_cache',
     '.ruff_cache',
-    'components',
     'local_state',
     '.git',
     '.venv',
@@ -31,6 +30,10 @@ EXCLUDED_PARTS = {
     'research',
     'models',
     'work',
+}
+# Folders left out by their full path (a folder with the same name elsewhere, such as web/src/components, is kept).
+EXCLUDED_PATHS = {
+    ('FULL_CODE', 'trained_models', 'components'),
 }
 EXCLUDED_NAMES = {
     'feedback_enriched.csv',
@@ -69,7 +72,8 @@ REQUIRED = {
     'submission/R5_emerging_flags.csv',
     'submission/detector_cmd.txt',
     'FULL_CODE/detect.py',
-    'FULL_CODE/app.py',
+    'FULL_CODE/api/main.py',
+    'FULL_CODE/web/dist/index.html',
     'FULL_CODE/trained_models/vos_tfidf_v1.joblib',
 }
 
@@ -78,6 +82,8 @@ def _is_excluded(rel: Path) -> bool:
     if not rel.parts or rel.parts[0] not in ALLOWED_TOP_LEVEL:
         return True
     if any(part in EXCLUDED_PARTS for part in rel.parts):
+        return True
+    if any(rel.parts[:len(p)] == p for p in EXCLUDED_PATHS):
         return True
     name = rel.name
     if name in EXCLUDED_NAMES or name.startswith('.env.'):

@@ -1,0 +1,10 @@
+# The built website in dist/ is committed on purpose: the Python server serves it,
+# so running Zenvo needs only Python. Rebuild it with `npm run build` after editing src/.
+node_modules
+dist-ssr
+*.local
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store

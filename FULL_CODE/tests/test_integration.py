@@ -34,16 +34,19 @@ def test_outputs_and_aggregation():
     assert len(list((ROOT/'FULL_CODE/artifacts/reports').glob('*.html')))==156
 
 def test_dashboard_pages():
-    from streamlit.testing.v1 import AppTest
-    app=AppTest.from_file(str(ROOT/'FULL_CODE/app.py')).run(timeout=30)
-    assert not app.exception
-    for page in app.radio(key="workspace_page").options:
-        app.radio(key="workspace_page").set_value(page).run(timeout=30)
-        assert not app.exception, str(app.exception)
-        views = [r for r in app.main.radio if r.label=='View']
-        for view in (views[0].options if views else []):
-            [r for r in app.main.radio if r.label=='View'][0].set_value(view).run(timeout=30)
-            assert not app.exception, f'{page} / {view}: {app.exception}'
+    """Every page's data answers for the first, a warning and the last week, in every region."""
+    from fastapi.testclient import TestClient
+    from api.main import app
+    with TestClient(app) as c:
+        meta = c.get('/api/meta').json()
+        weeks = [meta['weeks'][-1]['value'], '2026-05-18', meta['weeks'][0]['value']]
+        for week in weeks:
+            for region in [r['value'] for r in meta['regions']]:
+                q = {'week': week, 'region': region}
+                for path in ('/api/home', '/api/fix', '/api/warnings', '/api/stores', '/api/reports', '/api/compare', '/api/replay.html'):
+                    assert c.get(path, params=q).status_code == 200, (path, week, region)
+                for preset in ('all', 'complaints', 'review'):
+                    assert c.get('/api/messages', params={**q, 'preset': preset}).status_code == 200, (preset, week, region)
 
 def test_policy_floors_and_missing_history():
     m=pd.read_csv(ROOT/'FULL_CODE/artifacts/feedback_enriched.csv',parse_dates=['week_start'])

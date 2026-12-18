@@ -19,8 +19,8 @@ feedback.csv -> classifier -> store resolution -> weekly counts -> H_final detec
 | Escalation | `FULL_CODE/voice/escalation.py` | The single rule used everywhere, and the wording that is printed |
 | Incidents | `FULL_CODE/voice/incidents.py` | Joins reports of the same problem across channels |
 | Briefs | `FULL_CODE/voice/reports.py` | One-page HTML and PDF, appendices, weekly reconciliation |
-| Website | `FULL_CODE/app.py`, started by `FULL_CODE/dashboard.py` | Seven pages; notes and corrections go to a local SQLite file |
-| API | `FULL_CODE/api/main.py` | Read-only results plus `POST /classify`; answers only to this computer |
+| Website | `FULL_CODE/web/` (React, Tailwind CSS and shadcn/ui), built into `FULL_CODE/web/dist/`, started by `FULL_CODE/dashboard.py` | Eight pages in plain words; corrections go to a local SQLite file. The built pages are committed, so running it needs only Python |
+| API | `FULL_CODE/api/main.py`, with `FULL_CODE/api/dashboard.py` and `FULL_CODE/api/workspace.py` | Serves the website and the JSON it shows under `/api`, plus the original read-only results and `POST /classify`; answers only to this computer |
 
 ## 2. Classifier decisions
 
@@ -52,7 +52,7 @@ feedback.csv -> classifier -> store resolution -> weekly counts -> H_final detec
 | Emerging detector | `FULL_CODE/emerging/` |
 | Incident card | `FULL_CODE/voice/incidents.py` |
 | Regional briefs | `FULL_CODE/voice/reports.py` |
-| Dashboard | `FULL_CODE/app.py` |
+| Dashboard | `FULL_CODE/web/src/pages/`, data from `FULL_CODE/voice/dashboard_data.py` |
 
 The plan documents were not available while this was written. The comparison uses the parts quoted in the team's fix list.
 

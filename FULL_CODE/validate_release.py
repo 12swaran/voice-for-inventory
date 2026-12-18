@@ -1,4 +1,4 @@
-"""Run reproducible release checks without starting Streamlit or modifying algorithms."""
+"""Run reproducible release checks without starting the website or modifying algorithms."""
 from pathlib import Path
 import argparse
 import hashlib

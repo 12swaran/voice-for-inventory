@@ -131,29 +131,26 @@ def test_problem_groups_keep_every_serious_complaint():
 
 
 def test_first_run_screen_without_artifacts(tmp_path, monkeypatch):
-    from streamlit.testing.v1 import AppTest
-    import voice.datasets as datasets
+    from fastapi.testclient import TestClient
+    from api.main import app
+    from voice import dashboard_data as dd
 
-    monkeypatch.setattr(datasets, "original_artifacts_dir", lambda: tmp_path / "none")
-    at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
-    assert not at.exception
-    assert any("missing" in e.value for e in at.error)
+    monkeypatch.setattr(dd, "STATE_FILE", tmp_path / "active_dataset.json")
+    monkeypatch.setattr(dd, "ART", tmp_path / "none")
+    monkeypatch.setattr(dd, "original_artifacts_dir", lambda: tmp_path / "none")
+    with TestClient(app) as c:
+        meta = c.get("/api/meta").json()
+        assert meta["ready"] is False and meta["first_run"]["original"] is True
+        assert c.get("/api/home").status_code == 409
 
 
 def test_lab_and_workspace_in_the_website():
-    from streamlit.testing.v1 import AppTest
+    from fastapi.testclient import TestClient
+    from api.main import app
 
-    at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
-    at.radio(key="workspace_page").set_value("Data workspace").run(timeout=30)
-    at.text_area[0].set_value("freezer band hai, ice cream melt ho gaya RS Puram store")
-    [b for b in at.button if b.label == "Classify complaint"][0].click().run(timeout=60)
-    assert not at.exception
-    shown = [m.value for m in at.markdown]
-    assert "Store  \n**Saffron Market RS Puram**" in shown and "Department  \n**Store Ops**" in shown
-
-    at.selectbox(key="report_week").set_value(pd.Timestamp("2026-05-11")).run(timeout=30)
-    at.radio(key="workspace_page").set_value("Evaluation lab").run(timeout=30)
-    [b for b in at.button if b.label == "Run official detector"][0].click().run(timeout=120)
-    assert not at.exception
-    assert {m.label: m.value for m in at.metric}["Alerts raised"] == "1"
-    assert any("Matches the dashboard exactly" in s.value for s in at.success)
+    with TestClient(app) as c:
+        r = c.post("/api/try/classify", json={"text": "freezer band hai, ice cream melt ho gaya RS Puram store"}).json()
+        assert r["store"] == "Saffron Market RS Puram" and r["team"] == "Store Ops"
+        run = c.post("/api/lab/detector", json={"day": "2026-05-11"}).json()
+        assert run["ok"] and len(run["flags"]) == 1 and run["matches"] is True
+        assert run["file_name"] == "flags_2026-05-11.csv" and run["csv"].startswith("as_of_week_start")

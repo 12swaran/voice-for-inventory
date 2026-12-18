@@ -39,12 +39,11 @@ def test_store_replay_counts_only_the_issue_and_keeps_regional_alerts():
 
 
 def test_replay_escapes_dataset_content(monkeypatch):
-    import voice.replay as replay
-    import streamlit as st
-    rendered = []
-    monkeypatch.setattr(replay, "replay_data", lambda *args: {"unsafe":"</script><script>bad()"})
-    monkeypatch.setattr(replay, "render_rates", lambda *args: None)
-    monkeypatch.setattr(st, "iframe", lambda html, **kw: rendered.append(html))
-    replay.render_replay(pd.DataFrame(), pd.DataFrame(), "2026-05-11", "East")
-    assert "</script><script>bad()" not in rendered[0]
-    assert r"\u003c/script>" in rendered[0]
+    from fastapi.testclient import TestClient
+    import api.dashboard as dashboard
+    from api.main import app
+    monkeypatch.setattr(dashboard, "replay_data", lambda *args: {"unsafe": "</script><script>bad()"})
+    with TestClient(app) as c:
+        html = c.get("/api/replay.html", params={"week": "2026-05-11", "region": "East"}).text
+    assert "</script><script>bad()" not in html
+    assert r"\u003c/script>" in html

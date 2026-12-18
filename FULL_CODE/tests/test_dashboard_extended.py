@@ -13,7 +13,7 @@ FULL_CODE = ROOT / "FULL_CODE"
 if str(FULL_CODE) not in sys.path:
     sys.path.insert(0, str(FULL_CODE))
 
-import app as dashboard_app
+from voice import dashboard_data as dashboard_app
 from voice.backend import summary
 from voice.workflow import (
     WORKFLOW_STATUSES,
@@ -30,13 +30,6 @@ from voice.workflow import (
     upsert_workflow_status,
     workflow_summary,
 )
-
-
-def go(at, page: str, view: str | None = None) -> None:
-    """Open a workspace and, when it has several views, one of them."""
-    at.radio(key="workspace_page").set_value(page).run(timeout=30)
-    if view:
-        [r for r in at.main.radio if r.label == "View"][0].set_value(view).run(timeout=30)
 
 
 def _sha256(path: Path) -> str:
@@ -224,10 +217,7 @@ def test_first_detected_week_and_severity_badges():
     assert int(repeat_row["weeks_since_first"]) == 1
     assert "+1w" in repeat_row["detection_stage"]
 
-    for sev in dashboard_app.SEVERITY_ORDER:
-        badge = dashboard_app.severity_badge_html(sev)
-        assert dashboard_app.SEVERITY_COLORS[sev] in badge
-        assert dashboard_app.SEVERITY_LABELS[sev] in badge
+    assert [dashboard_app.urgency_words(s) for s in dashboard_app.SEVERITY_ORDER] == ["Fix today", "Fix within a day", "Fix this week", "Minor"]
 
 
 def test_complete_filters_and_backend_summary_compatibility():
@@ -270,128 +260,92 @@ def test_complete_filters_and_backend_summary_compatibility():
 
 
 # ==============================================================================
-# Streamlit AppTest interactive end-to-end tests
+# The website's API, end to end
 # ==============================================================================
-def test_apptest_interactive_flows_and_persistence(tmp_path, monkeypatch):
-    from streamlit.testing.v1 import AppTest
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+    from api.main import app
+    with TestClient(app) as c:
+        yield c
 
+
+def test_website_flows_and_persistence(tmp_path, monkeypatch, client):
     db_path = tmp_path / "local_state" / "workflow.db"
     monkeypatch.setenv("VOS_WORKFLOW_DB", str(db_path))
-
     pred_path = ROOT / "submission" / "R5_predictions.csv"
     pred_hash_before = _sha256(pred_path)
 
-    at = AppTest.from_file(str(FULL_CODE / "app.py")).run(timeout=30)
-    assert not at.exception
+    # 1. Warnings on an alert-bearing week only show what was known by that Sunday
+    w = client.get("/api/warnings", params={"week": "2026-05-11"}).json()
+    assert w["week_label"] == "11 May 2026" and len(w["current"]) == 1
+    assert all(h["week"] <= "2026-05-11" for h in w["history"])
+    detail = client.get("/api/warnings/detail", params={"week": "2026-05-11", "key": w["current"][0]["key"]}).json()
+    assert detail["known_on"] == "17 May 2026" and detail["evidence"]
 
-    # 1. Emerging intelligence on an alert-bearing week (2026-05-11)
-    go(at, "Emerging issues")
-    assert not at.exception
-    at.selectbox(key="report_week").set_value(pd.Timestamp("2026-05-11")).run(timeout=30)
-    assert not at.exception
-    assert any("17 May 2026" in c.value for c in at.caption)
-    # Tracking forms were removed: the warnings page only shows the warning and its messages
-    assert not [b for b in at.button if b.label == "Save alert status"]
+    # 2. Weekly report for one region, 3. one store
+    assert client.get("/api/reports", params={"week": "2026-05-11", "region": "South"}).status_code == 200
+    store = client.get("/api/stores", params={"week": "2026-05-11"}).json()["stores"][0]["id"]
+    assert client.get("/api/store", params={"id": store, "week": "2026-05-11"}).json()["id"] == store
 
-    # 2. Regional intelligence with a specific region selected
-    go(at, "Weekly reports")
-    at.selectbox(key="region_filter").set_value("South").run(timeout=30)
-    assert not at.exception
+    # 4. What to fix, for one team
+    fix = client.get("/api/fix", params={"week": "2026-05-11", "team": "Store Ops"}).json()
+    assert fix["items"] and {i["team"] for i in fix["items"]} == {"Store Ops"}
 
-    # 3. Store intelligence
-    go(at, "Explore", "One store")
-    assert not at.exception
-
-    # 4. Department action centre: filter department and save feedback workflow status
-    go(at, "Action centre", "All complaints")
-    assert not at.exception
-    dept_sb = [s for s in at.selectbox if s.label == "Team"][0]
-    dept_sb.set_value("Store Ops").run(timeout=30)
-    assert not at.exception
-    assert not [b for b in at.button if b.label == "Save workflow status"]
-
-    # 5. Needs Review: filter to Serious multilingual and save an optional human correction
-    at.selectbox(key="region_filter").set_value("All regions").run(timeout=30)
-    go(at, "Action centre", "Needs review")
-    assert not at.exception
-    rev_sb = [s for s in at.selectbox if s.label == "Why it needs checking"][0]
-    rev_sb.set_value("Serious multilingual (non-en high/critical)").run(timeout=30)
-    assert not at.exception
-    assert any("not in English" in w.value for w in at.warning)
-
-    corr_reason_inputs = [t for t in at.text_input if t.label == "Correction reason"]
-    assert len(corr_reason_inputs) == 1
-    corr_reason_inputs[0].set_value("Verified Tamil safety hazard")
-    save_hc_btns = [b for b in at.button if b.label == "Save human correction"]
-    assert len(save_hc_btns) == 1
-    save_hc_btns[0].click().run(timeout=30)
-    assert not at.exception
+    # 5. Needs checking: serious messages not in English, then a correction saved on this computer
+    review = client.get("/api/messages", params={"week": "2026-05-11", "preset": "review", "review": "serious_not_english"}).json()
+    assert review["total"] and all(i["language"] != "English" for i in review["items"])
+    target = review["items"][0]
+    saved = client.post("/api/corrections", json={"feedback_id": target["id"], "problem_id": "IT08", "severity": "critical",
+                                                  "actionable": 1, "reason": "Verified Tamil safety hazard", "reviewer": "QA"})
+    assert saved.status_code == 200
     hc = get_human_corrections(db_path=db_path)
-    assert len(hc) == 1
-    assert hc.iloc[0]["correction_reason"] == "Verified Tamil safety hazard"
+    assert len(hc) == 1 and hc.iloc[0]["correction_reason"] == "Verified Tamil safety hazard"
 
-    # 6. Feedback explorer: custom date range + language/severity filters
-    go(at, "Explore", "Search feedback")
-    assert not at.exception
-    scope_radio = [r for r in at.radio if r.label == "Date scope"][0]
-    scope_radio.set_value("Custom date range").run(timeout=30)
-    assert not at.exception
-    lang_ms = [ms for ms in at.multiselect if ms.label == "Language"][0]
-    lang_ms.set_value(["ta"]).run(timeout=30)
-    sev_ms = [ms for ms in at.multiselect if ms.label == "How urgent"][0]
-    sev_ms.set_value(["critical"]).run(timeout=30)
-    assert not at.exception
+    # 6. Search: a date range plus language and urgency filters
+    found = client.get("/api/messages", params={"week": "2026-05-11", "when": "range", "start": "2026-05-01", "end": "2026-05-17",
+                                                "lang": "ta", "severity": "critical"}).json()
+    assert found["total"] and all(i["severity"] == "critical" and i["language"] == "Tamil" for i in found["items"])
+    assert all("2026-05-01" <= i["when"][:10] <= "2026-05-17" for i in found["items"])
 
-    # 7. Evaluation & transparency reflects persisted local counts
-    go(at, "Evaluation lab", "Method and records")
-    assert not at.exception
-    metric_map = {m.label: m.value for m in at.metric}
-    assert metric_map.get("Separate human annotations") == "1"
+    # 7. The judges' records count the saved correction, and it can be removed again
+    assert client.get("/api/lab/method").json()["corrections"] == 1
+    assert client.request("DELETE", f"/api/corrections/{target['id']}", params={"reviewer": "QA"}).status_code == 200
+    assert get_human_corrections(db_path=db_path).empty
 
     # Official submission file untouched
     assert _sha256(pred_path) == pred_hash_before
 
 
-def test_responsibility_view_matches_the_evidence_files():
+def test_responsibility_view_matches_the_evidence_files(client):
     """Fault F7: precision statements and the per-language table come from the committed JSON files."""
     import json
-    from streamlit.testing.v1 import AppTest
     from voice.escalation import escalation_rule, load_evidence, precision_statement
-    at = AppTest.from_file(str(ROOT / "FULL_CODE" / "app.py"), default_timeout=60).run()
-    at.radio(key="workspace_page").set_value("Evaluation lab").run()
-    at.radio(key="lab_view").set_value("Scores and precision").run()
-    assert not at.exception
+    s = client.get("/api/lab/scores").json()
     val = load_evidence("validation")
     ins = json.loads((ROOT / "FULL_CODE" / "artifacts" / "score.json").read_text(encoding="utf-8"))
-    assert at.info[0].value == precision_statement()
-    tables = [d.value for d in at.dataframe]
-    precision = next(t for t in tables if "Marked actionable" in t)
-    assert precision["Marked actionable"].tolist()[0] == val["precision_statement"]["escalated_records"]
-    assert precision["Truly actionable"].tolist()[0] == f"{100 * val['precision_statement']['escalated_truly_actionable']:.1f}%"
-    assert precision["Test"].tolist()[-1] == "In-sample, not a generalisation estimate"
-    assert precision["Marked actionable"].tolist()[-1] == ins["precision_statement"]["escalated_records"]
-    languages = next(t for t in tables if "Language" in t)
-    assert languages["Language"].tolist() == [v["name"] for v in val["language"].values()] and len(languages) == 4
-    assert languages["Classification score"].tolist() == [f"{v['classification_score']:.3f}" for v in val["language"].values()]
-    text = " ".join(x.value for x in [*at.markdown, *at.warning])
-    assert escalation_rule() in text and "Tamil and Marathi are weaker" in text
-    metrics = {m.label: m.value for m in at.metric}
-    assert metrics["Primary score, out-of-fold"] == f"{load_evidence('score_oof')['primary_score']:.3f}"
+    assert s["precision_statement"] == precision_statement() and s["escalation_rule"] == escalation_rule()
+    assert s["methods"][0]["marked"] == val["precision_statement"]["escalated_records"]
+    assert s["methods"][0]["truly"] == round(100 * val["precision_statement"]["escalated_truly_actionable"], 1)
+    assert s["methods"][-1]["test"] == "In-sample (not a generalisation estimate)"
+    assert s["methods"][-1]["marked"] == ins["precision_statement"]["escalated_records"]
+    assert [x["language"] for x in s["languages"]] == [v["name"] for v in val["language"].values()] and len(s["languages"]) == 4
+    assert [x["score"] for x in s["languages"]] == [round(v["classification_score"], 3) for v in val["language"].values()]
+    assert s["primary_oof"] == round(load_evidence("score_oof")["primary_score"], 3)
 
 
-def test_chain_wide_scope_and_appendix_downloads():
-    from streamlit.testing.v1 import AppTest
-    at = AppTest.from_file(str(ROOT / "FULL_CODE" / "app.py"), default_timeout=60).run()
-    at.selectbox(key="region_filter").set_value("Chain-wide (no store)").run()
-    at.radio(key="workspace_page").set_value("Weekly reports").run()
-    labels = [b.label for b in at.get("download_button")]
-    assert not at.exception and {"Brief (PDF)", "Brief (HTML)", "Appendix (PDF)", "Appendix (HTML)"} <= set(labels)
+def test_chain_wide_scope_and_appendix_downloads(client):
+    r = client.get("/api/reports", params={"week": "2026-05-18", "region": "Chain-wide (no store)"}).json()
+    kinds = {f["kind"] for f in r["files"] if f["available"]}
+    assert {"brief_pdf", "brief_html", "appendix_pdf", "appendix_html"} <= kinds
+    for kind in kinds:
+        f = client.get("/api/reports/file", params={"week": "2026-05-18", "region": "Chain-wide (no store)", "scope": r["scope"], "kind": kind})
+        assert f.status_code == 200 and len(f.content) > 500, kind
 
 
 def test_unsure_cutoff_shown_is_the_models_own():
     import json
-    from pathlib import Path
-    import app
-    card = json.loads((Path(app.__file__).parent / "trained_models" / "model_card.json").read_text(encoding="utf-8"))
-    assert app._review_margin() == card["review_margin"]
-    assert "below 0.54" not in Path(app.__file__).read_text(encoding="utf-8")
+    card = json.loads((FULL_CODE / "trained_models" / "model_card.json").read_text(encoding="utf-8"))
+    assert dashboard_app.review_margin() == card["review_margin"]
+    assert not list((FULL_CODE / "web" / "src").rglob("*0.54*"))
+    assert "0.54" not in "".join(p.read_text(encoding="utf-8") for p in (FULL_CODE / "web" / "src").rglob("*.tsx"))

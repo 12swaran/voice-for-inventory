@@ -1,8 +1,11 @@
-"""Small offline API: the weekly results as JSON, plus classification of new feedback with the committed model.
+"""The Zenvo website and its offline API.
 
     python FULL_CODE/api/main.py        ->  http://127.0.0.1:8600   (only this computer can reach it)
 
-Everything except /classify only reads files made by build.py. Nothing here retrains, writes files or uses a network.
+Opening that address in a browser shows the dashboard (the React app built into FULL_CODE/web/dist). The same server
+answers the weekly results as JSON (/weeks, /briefs, /flags, /incidents, /classify) and the dashboard's own /api/...
+requests. Nothing here retrains the model. Only Ask Zenvo and Ghost Manager can use the internet, and only when a key
+is set in the private file FULL_CODE/.env.
 """
 from __future__ import annotations
 
@@ -23,6 +26,8 @@ if str(FULL_CODE) not in sys.path:
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from voice.backend import SEVERITY, summary
@@ -33,6 +38,7 @@ from vos_classifier import load_engine
 
 ART = FULL_CODE / "artifacts"
 MODEL_DATA = FULL_CODE / "trained_models" / "components"      # committed copies of the store list and the taxonomy
+WEB = FULL_CODE / "web" / "dist"                                # the built dashboard (committed, so no Node is needed)
 log = logging.getLogger("vos.api")
 
 
@@ -94,8 +100,22 @@ async def _timing(request: Request, call_next):
     return response
 
 
-@app.get("/")
-def about() -> dict:
+from api import dashboard, workspace  # noqa: E402  (they import this package's siblings)
+
+app.include_router(dashboard.router)
+app.include_router(workspace.router)
+
+
+def _page() -> FileResponse:
+    if not (WEB / "index.html").is_file():
+        raise HTTPException(503, "The dashboard is not built. Run: cd FULL_CODE/web && npm install && npm run build")
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/", response_model=None)
+def about(request: Request):
+    if "text/html" in request.headers.get("accept", ""):
+        return _page()                   # a browser: show the dashboard
     return {"name": "Voice of Store", "endpoints": ["/weeks", "/briefs/{week}/{scope}", "/incidents", "/flags", "POST /classify"],
             "escalation_rule": escalation_rule(), "precision": precision_statement()}
 
@@ -160,7 +180,23 @@ def classify(item: Feedback) -> dict:
     return {**{k: r.get(k) for k in keep}, "escalate": bool(is_escalated(row).iloc[0])}
 
 
+if (WEB / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+
+@app.get("/{page:path}", include_in_schema=False, response_model=None)
+def spa(page: str, request: Request):
+    """Dashboard pages such as /fix or /warnings are drawn by the React app; files in dist/ are served as they are."""
+    if page.startswith("api/"):
+        raise HTTPException(404, "Unknown address.")
+    f = (WEB / page).resolve()
+    if page and f.is_file() and WEB.resolve() in f.parents:
+        return FileResponse(f)
+    return _page()
+
+
 if __name__ == "__main__":
     import uvicorn
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    print("Zenvo is running. Open http://127.0.0.1:8600 in your browser. Press Ctrl+C to stop.")
     uvicorn.run(app, host="127.0.0.1", port=8600, access_log=False)
