@@ -18,6 +18,14 @@ Start with `python FULL_CODE/dashboard.py`. Process any alternative dataset befo
 4. **Data workspace (60 s).** Classify a complaint the judges invent. Then switch to the alternative dataset and show the alerts, taxonomy and reports change without retraining.
 5. **Evaluation lab (60 s).** Choose **Try an alert week**. Run the official detector live for 11 May and show "Matches the dashboard exactly". In **Explore → Search feedback**, find `FB-3VUO4DET` across all weeks. Close on the scores page.
 
+### Ghost Manager demo
+
+Open **For judges → Ghost Manager** and press **Simulate new incident**. The classifier and warning finder run on a copy of the original week of 21 September. Six simulated reviews and six simulated shift notes change the Gariahat case. Watch the store indicator and live results, then open a cited ID under **Evidence**. Reset the simulation to clear it.
+
+For a real example choose **6–12 July 2026 → Warnings → Saffron Market RS Puram**. Three customer calls and one shift note mention refrigeration. Open `FB-QCLDQEMR` to check the shift note. Staff reported soft curd in freezer 3. Maintenance records would be needed to establish a mechanical cause.
+
+Point out the mode badge. Gemini chooses checks and supporting evidence when the dedicated key is available. Offline mode follows the local checklist. Both use the same detector, original records and verification rules.
+
 ## 3. What to say honestly
 
 - The hidden-test score is unknown. Our honest estimate on the public labels is **0.773** primary (out-of-fold classification 0.955, lead score 0.500). The evaluator prints 0.800 only because the model was trained on those labels.

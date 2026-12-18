@@ -39,6 +39,7 @@ from voice.escalation import CHAIN_WIDE, brief_scope, escalation_rule, is_escala
 from voice.lab import CHANNELS, classify_one, classify_table, official_command, read_feedback_csv, run_detector, same_flags
 from voice.replay import render_replay
 from voice.briefing import hero, ranked_list
+from voice import ghost_ui
 from voice.kit import badge as kit_badge, field as kit_field, table as kit_table, trend_html, trend_words, urgency_badge, urgency_words
 from voice.workflow import (
     SEVERITIES,
@@ -78,6 +79,7 @@ _WIDGET_PREFIXES_TO_CLEAR = (
     "exp_",
     "dl_",
     "ask_",
+    "gm_",
 )
 _WIDGET_KEYS_TO_CLEAR = (
     "report_week",
@@ -1161,6 +1163,13 @@ def home_where_html(cur: pd.DataFrame, region: str) -> str:
     return f'<div class="k-wrap"><div class="k-bars">{bars}</div></div>'
 
 
+def render_investigations(data, alerts, uid, *, expanded=True):
+    if alerts.empty:
+        return
+    dataset = _artifacts_cache_token(active_artifacts_dir())
+    ghost_ui.investigations(data, alerts, dataset, active_db_path(), uid=uid, expanded=expanded)
+
+
 def page_home(scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, week: pd.Timestamp, region: str, tax: pd.DataFrame) -> None:
     prev = scoped[scoped["week_start"].eq(pd.Timestamp(week) - pd.Timedelta(days=7))]
     total, urgent, warnings = len(cur), int(cur["severity"].eq("critical").sum()), len(ff)
@@ -1170,6 +1179,7 @@ def page_home(scoped: pd.DataFrame, cur: pd.DataFrame, ff: pd.DataFrame, week: p
         "Every region" if region == "All regions" else f"{region} region")
     st.html(home_top_html(total, len(prev) if not prev.empty else None, urgent, warnings, stores, scope,
                           f"{pd.Timestamp(week):%d %b} to {week_end:%d %b %Y}"))
+    render_investigations(scoped, ff, "home")
 
     top = summary(scoped, week, flags=ff)
     if region == CHAIN_WIDE_OPTION and not top.empty:
@@ -1368,6 +1378,7 @@ def page_emerging(
     st.subheader(f"Warnings for the week of {pd.Timestamp(week):%d %b %Y}", anchor=False)
     if ff.empty:
         st.info("No warnings this week. Urgent complaints are still listed under What to fix.")
+    render_investigations(m, ff, "warnings")
     for r in ff.to_dict("records"):
         with st.container(border=True):
             st.subheader(f"{r['issue_type']} · {r['store_name']}", anchor=False)
@@ -1430,6 +1441,8 @@ def page_emerging(
     sel_alert = alert_records[selected_idx]
     as_of_dt = pd.Timestamp(sel_alert["as_of_week_start"])
     causal_sunday = as_of_dt + pd.Timedelta(days=6)
+    if as_of_dt != pd.Timestamp(week):
+        render_investigations(m, hist_table.iloc[[selected_idx]], "history", expanded=False)
 
     st.caption(
         f"Shows only what was known on **{causal_sunday:%d %b %Y}**, the Sunday the warning was raised. Later messages are left out."
@@ -2065,6 +2078,7 @@ def _render_dataset_manager() -> None:
                 progress_bar.empty()
                 st.error(f"Dataset processing failed: {exc}")
             else:
+                st.session_state["investigate_new_dataset"] = True
                 _activate_dataset(result)
 
         if validation is not None:
@@ -2251,6 +2265,8 @@ def render_detector_runner(m: pd.DataFrame, alerts_all: pd.DataFrame, week: pd.T
         st.code(run["log"] or "(no output)", language=None)
     if not run["ok"]:
         return
+    if not run["flags"].empty and same_flags(saved, run["flags"]):
+        render_investigations(m, saved, "lab")
     by_id = m.set_index("feedback_id")
     names = dict(zip(tax["issue_type_id"], tax["issue_type"]))
     for f in run["flags"].to_dict("records"):
@@ -2353,15 +2369,17 @@ def render_run_yourself() -> None:
 
 
 def page_lab(m: pd.DataFrame, alerts_all: pd.DataFrame, week: pd.Timestamp, tax: pd.DataFrame) -> None:
-    views = ["Run the detector", "Test a complaint", "Scores and precision", "Run it yourself", "Method and records"]
+    views = ["Run the detector", "Ghost Manager", "Test a complaint", "Scores and precision", "Run it yourself", "Method and records"]
     view = view_picker(views, "lab_view")
     if view == views[0]:
         render_detector_runner(m, alerts_all, week, tax)
-    elif view == views[1]:
+    elif view == "Ghost Manager":
+        ghost_ui.demo()
+    elif view == "Test a complaint":
         render_complaint_tester("ws_one")
-    elif view == views[2]:
+    elif view == "Scores and precision":
         render_scores()
-    elif view == views[3]:
+    elif view == "Run it yourself":
         render_run_yourself()
     else:
         page_method(total_rows=len(m))
@@ -2518,6 +2536,7 @@ def _render_first_run(active_art: Path) -> None:
     if st.button("Process the original dataset", type="primary", key="first_build_btn"):
         bar = st.progress(0.0, text="Starting...")
         build(src, ART, write_submission=False, progress_cb=lambda f, msg: bar.progress(min(max(f, 0.0), 1.0), text=msg))
+        st.session_state["investigate_new_dataset"] = True
         st.rerun()
 
 
@@ -2543,6 +2562,7 @@ def main() -> None:
     st.set_page_config(page_title="Zenvo · Voice of Store", page_icon="◈", layout="wide", initial_sidebar_state="collapsed")
     _init_dataset_state()
     style = (BASE / "ui" / "theme.css").read_text(encoding="utf-8")
+    style += ghost_ui.CSS.read_text(encoding="utf-8")
     st.markdown(f"<style>{style}</style>", unsafe_allow_html=True)
 
     active_art = active_artifacts_dir()
@@ -2551,6 +2571,11 @@ def main() -> None:
         st.stop()
 
     m_base, alerts_all, tax = load_artifacts(active_art, _artifacts_cache_token(active_art))
+    if st.session_state.pop("investigate_new_dataset", False):
+        from voice.ghost_jobs import schedule
+        revision = _artifacts_cache_token(active_art)
+        for alert in alerts_all.sort_values("as_of_week_start", ascending=False).to_dict("records"):
+            schedule(m_base, alert, revision, active_db_path())
     m = attach_local_state(m_base, db_path=active_db_path())
 
     # ---- Header: what this site is, and the two choices that apply to every page ----
@@ -2618,6 +2643,7 @@ def main() -> None:
     elif page == "Action centre":
         view = view_picker(["Incidents", "All complaints", "Needs review"], "act_view")
         if view == "Incidents":
+            render_investigations(m, ff, "fix", expanded=False)
             page_problems(cur, ff, tax)
         elif view == "All complaints":
             page_action_centre(scoped, cur, week, tax)
@@ -2652,7 +2678,7 @@ def main() -> None:
     build_line = f" Build time: {float(build_secs):.2f}s." if build_secs is not None else ""
     st.divider()
     st.caption(
-        f"Data: {active_name}.{build_line} Corrections saved on this computer: {ws['human_corrections']}. Only Ask Zenvo uses the internet."
+        f"Data: {active_name}.{build_line} Corrections saved on this computer: {ws['human_corrections']}. Ask Zenvo and Ghost Manager can use online AI. Ghost Manager shares counts, topic labels and anonymous evidence references with Gemini when configured."
     )
 
 
