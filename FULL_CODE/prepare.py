@@ -5,13 +5,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import zipfile
+from pathlib import Path
 
-from dataset_contract import PACK_FILES as FILES, is_public_pack, missing_inputs
+from dataset_contract import PACK_FILES as FILES
+from dataset_contract import is_public_pack, missing_inputs
 
 CODE = Path(__file__).resolve().parent
 ROOT = CODE.parent

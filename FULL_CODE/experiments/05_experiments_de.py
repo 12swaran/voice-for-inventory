@@ -16,8 +16,18 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RESULTS, EmbStore, Timer, eval_slices, jdump, load_prepared, load_taxonomy, splits  # noqa: E402
-from vos_classifier.metrics import per_class_table, confusion, SEVERITIES, ISSUE_TYPES  # noqa: E402
+from common import (  # noqa: E402
+    RESULTS,
+    EmbStore,
+    Timer,
+    eval_slices,
+    jdump,
+    load_prepared,
+    load_taxonomy,
+    splits,
+)
+
+from vos_classifier.metrics import ISSUE_TYPES, SEVERITIES, confusion, per_class_table  # noqa: E402
 from vos_classifier.model import VoSClassifier  # noqa: E402
 from vos_classifier.policy import apply_policy, policy_violations  # noqa: E402
 
@@ -125,7 +135,7 @@ def main() -> None:
         c = VoSClassifier(dec).fit(tr.iloc[a], tax)
         p = c.predict(tr.iloc[b])
         margins.append(p.issue_margin.to_numpy())
-        correct.append((p.issue_type_id.to_numpy() == tr.iloc[b].issue_type_id.to_numpy()))
+        correct.append(p.issue_type_id.to_numpy() == tr.iloc[b].issue_type_id.to_numpy())
     margins, correct = np.concatenate(margins), np.concatenate(correct)
     qs = {}
     for q in (0.1, 0.2, 0.3, 0.4, 0.5):

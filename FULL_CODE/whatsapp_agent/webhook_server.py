@@ -26,7 +26,8 @@ if str(FULL_CODE) not in sys.path:
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
-from whatsapp_agent import config, database as db
+from whatsapp_agent import config
+from whatsapp_agent import database as db
 from whatsapp_agent.client import Client
 from whatsapp_agent.message_handler import process_event
 

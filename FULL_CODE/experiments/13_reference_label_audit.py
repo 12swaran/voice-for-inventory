@@ -23,6 +23,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RESULTS, ROOT, jdump, load_prepared  # noqa: E402
+
 from vos_classifier.features import clean_text  # noqa: E402
 from vos_classifier.metrics import summarize  # noqa: E402
 
@@ -71,7 +72,7 @@ def main() -> None:
     for name, pat in PHRASES.items():
         offi = L[L.text.str.contains(pat, case=False, regex=True)]
         vc = offi.issue_type_id.value_counts()
-        n = int(len(offi))
+        n = len(offi)
         maj, purity = (vc.index[0], float(vc.iloc[0] / n)) if n else (None, 0.0)
         established = n >= 10 and purity >= 0.9
         m = side.text.str.contains(pat, case=False, regex=True)
@@ -144,7 +145,7 @@ def main() -> None:
             q[c] = ""
     q = q.sort_values("row")
     q.to_csv(IND / "human_review_queue.csv", index=False, encoding="utf-8-sig")
-    out["human_review_queue_rows"] = int(len(q))
+    out["human_review_queue_rows"] = len(q)
     jdump(out, RESULTS / "reference_label_audit.json")
     import json
     print(json.dumps(out, indent=1))

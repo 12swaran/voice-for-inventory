@@ -71,7 +71,7 @@ def test_each_team_gets_only_its_own_problems(client):
 def pdf_text(pdf: bytes) -> bytes:
     """The text drawn on the page: the PDF's compressed streams, unpacked."""
     out = b""
-    for raw in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+    for raw in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.DOTALL):
         try:
             out += zlib.decompress(raw)
         except zlib.error:

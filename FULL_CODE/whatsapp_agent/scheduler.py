@@ -11,7 +11,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from voice.assistant import setting
-from whatsapp_agent import config, database as db
+from whatsapp_agent import config
+from whatsapp_agent import database as db
 
 log = logging.getLogger("saffron.scheduler")
 CHECK_SECONDS = 60

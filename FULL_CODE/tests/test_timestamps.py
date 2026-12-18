@@ -3,8 +3,8 @@ import subprocess
 import sys
 
 import pandas as pd
-
 from conftest import DATA, FULL_CODE, ROOT
+
 from timestamps import local_time
 
 

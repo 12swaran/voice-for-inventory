@@ -63,7 +63,7 @@ def main() -> None:
             else:
                 m = d.text.str.contains(pat, case=False, regex=True)
             sub = d[m]
-            sl[k] = {"n": int(len(sub)), "issue_acc": round(float(sub.ok_issue.mean()), 3) if len(sub) else None,
+            sl[k] = {"n": len(sub), "issue_acc": round(float(sub.ok_issue.mean()), 3) if len(sub) else None,
                      "sev_acc": round(float(sub.ok_sev.mean()), 3) if len(sub) else None,
                      "act_acc": round(float(sub.ok_act.mean()), 3) if len(sub) else None,
                      "all3": round(float(sub.ok_all.mean()), 3) if len(sub) else None}
@@ -86,7 +86,7 @@ def main() -> None:
             dis[f"{nm}_issue"], dis[f"{nm}_sev"], dis[f"{nm}_act"] = X.issue_type_id, X.severity, X.actionable
         dd = dis[(dis.tfidf_issue != dis.e5_issue) | (dis.tfidf_issue != dis.hybrid_issue)]
         out["tfidf_vs_e5_issue_disagreements"] = {
-            "n": int(len(dd)), "tfidf_right": int((dd.tfidf_issue == dd.true_issue).sum()), "e5_right": int((dd.e5_issue == dd.true_issue).sum()),
+            "n": len(dd), "tfidf_right": int((dd.tfidf_issue == dd.true_issue).sum()), "e5_right": int((dd.e5_issue == dd.true_issue).sum()),
             "hybrid_right": int((dd.hybrid_issue == dd.true_issue).sum()),
             "by_lang": dd.groupby("lang").apply(lambda g: {"n": len(g), "tfidf": int((g.tfidf_issue == g.true_issue).sum()),
                                                             "e5": int((g.e5_issue == g.true_issue).sum()),

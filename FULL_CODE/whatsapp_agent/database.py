@@ -10,7 +10,7 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from whatsapp_agent.config import SERVICE_WINDOW_HOURS, STATE_DIR
@@ -60,13 +60,13 @@ _ready: set[str] = set()
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def parse_time(value: str | None) -> datetime | None:
     if not value:
         return None
-    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
 
 
 def _path() -> Path:
@@ -223,5 +223,5 @@ def window(con, number: str) -> dict:
     if not last:
         return {"open": False, "last_inbound_at": None, "closes_at": None}
     closes = last + timedelta(hours=SERVICE_WINDOW_HOURS)
-    return {"open": datetime.now(timezone.utc) < closes, "last_inbound_at": c["last_inbound_at"],
+    return {"open": datetime.now(UTC) < closes, "last_inbound_at": c["last_inbound_at"],
             "closes_at": closes.strftime("%Y-%m-%dT%H:%M:%SZ")}

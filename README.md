@@ -134,7 +134,7 @@ npm --prefix FULL_CODE/web run lint
 python FULL_CODE/verify.py
 ```
 
-The suite covers classification, future-data isolation, evidence, reports, API routes, offline investigations and packaging. In a ZIP, the packaging tests inspect the included file manifest. The verification script reruns an alert with networking blocked, shuffled rows, renamed IDs and shifted dates. To invoke the organizer's unchanged evaluator directly, run
+The suite covers classification, future-data isolation, evidence, reports, API routes, offline investigations and packaging. Python code passes ruff's safe automatic fixes and the web code passes `oxlint`. The 17 detector and evaluator files listed in [FROZEN_HASHES.json](FULL_CODE/docs/FROZEN_HASHES.json) are left byte-for-byte unchanged so the submitted flags stay reproducible, and the remaining ruff suggestions are style choices such as broad fallbacks around optional services. In a ZIP, the packaging tests inspect the included file manifest. The verification script reruns an alert with networking blocked, shuffled rows, renamed IDs and shifted dates. To invoke the organizer's unchanged evaluator directly, run
 
 ```bash
 python FULL_CODE/evaluate.py --submission submission/R5_predictions.csv --truth data/feedback_labels_train.csv --flags submission/R5_emerging_flags.csv --feedback data/feedback.csv --stores data/store_master.csv --incidents data/emerging_incidents_train.csv --out score.json
@@ -162,4 +162,4 @@ No cloud service participates in official scoring. Copy [the blank template](FUL
 
 ## Rebuild the archive
 
-From a clean Git checkout run `python FULL_CODE/package.py --team-id ZE26R32 --from-git --require-clean`. Verify the resulting file with `python FULL_CODE/package.py --verify-only ZE26R32_RT05.zip`. There are four root entries — `README.md`, `.gitignore`, `FULL_CODE/` and `submission/`. Data, credentials, local state, dependency folders and generated web and report files stay outside the archive.
+From a clean Git checkout run `python FULL_CODE/package.py --team-id ZE26R32 --from-git --require-clean`. Verify the resulting file with `python FULL_CODE/package.py --verify-only ZE26R32_RT05.zip`. The archive contains exactly the files of a fresh clone, including the committed SHA-256 manifest `FULL_CODE/docs/PACKAGE_MANIFEST.json`. There are four root entries — `README.md`, `.gitignore`, `FULL_CODE/` and `submission/`. Data, credentials, local state, dependency folders and generated web and report files stay outside the archive.

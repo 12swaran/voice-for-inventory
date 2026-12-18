@@ -67,7 +67,7 @@ def main() -> None:
     df.loc[df.labelled & (df.week >= 11) & (df.week <= 13), "split"] = "val"
 
     summary = dict(
-        n_rows=int(len(df)), n_labelled=int(df.labelled.sum()),
+        n_rows=len(df), n_labelled=int(df.labelled.sum()),
         split_counts=df.split.value_counts().astype(int).to_dict(),
         store_source_all=df.store_source.value_counts().astype(int).to_dict(),
         store_source_labelled=df[df.labelled].store_source.value_counts().astype(int).to_dict(),

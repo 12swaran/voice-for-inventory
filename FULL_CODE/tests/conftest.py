@@ -21,7 +21,9 @@ DATA = ROOT / "data"
 sys.path.insert(0, str(FULL_CODE))
 os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
-from dataset_contract import PACK_FILES as DATA_FILES, is_public_pack
+from dataset_contract import PACK_FILES as DATA_FILES
+from dataset_contract import is_public_pack
+
 INDEPENDENT_OF_PUBLIC_PACK = {
     "test_package_extended.py", "test_compliance.py", "test_repository.py",
     "test_config.py", "test_evaluator_dataset.py",

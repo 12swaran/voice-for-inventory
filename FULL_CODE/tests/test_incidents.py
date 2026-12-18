@@ -1,7 +1,7 @@
 """Joining reports of one problem into an incident (fault F8)."""
 import pandas as pd
-
 from conftest import FULL_CODE, ROOT
+
 from voice.incidents import assign_incidents, incident_table
 
 

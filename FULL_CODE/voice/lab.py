@@ -6,11 +6,11 @@ user-supplied values are an existing dataset folder and a validated date.
 from __future__ import annotations
 
 import io
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
 import pandas as pd

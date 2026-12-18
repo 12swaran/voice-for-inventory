@@ -30,6 +30,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DATA, RESULTS, ROOT, jdump, load_prepared, load_taxonomy, splits  # noqa: E402
 from sklearn.feature_extraction.text import TfidfVectorizer  # noqa: E402
+
 from vos_classifier.features import clean_text  # noqa: E402
 from vos_classifier.metrics import summarize  # noqa: E402
 from vos_classifier.model import VoSClassifier  # noqa: E402
@@ -75,7 +76,7 @@ def boot_ci(truth, pred, n=500, seed=23):
 def severity_block(truth, pred) -> dict:
     t = truth.severity.map(RANK).to_numpy()
     p = pred.severity.map(RANK).to_numpy()
-    d = {"n": int(len(t))}
+    d = {"n": len(t)}
     for name, tm, ok in (("high", t == 2, p >= 2), ("critical", t == 3, p == 3), ("high_or_critical", t >= 2, p >= 2)):
         d[f"n_true_{name}"] = int(tm.sum())
         d[f"recall_{name}"] = round(float(ok[tm].mean()), 4) if tm.any() else None
@@ -99,13 +100,13 @@ def main() -> None:
     A = {}
     lab = pd.read_csv(DATA / "feedback_labels_train.csv")
     lw = df.set_index("feedback_id").loc[lab.feedback_id, "week"]
-    A["A1_label_weeks"] = {"min": int(lw.min()), "max": int(lw.max()), "n_labels": int(len(lab)),
+    A["A1_label_weeks"] = {"min": int(lw.min()), "max": int(lw.max()), "n_labels": len(lab),
                            "labelled_rows_in_weeks_14_26": int((lw >= 14).sum())}
     folds = {}
     for f, (tr, va) in sp.items():
         folds[f] = {"train_weeks": [int(tr.week.min()), int(tr.week.max())], "val_weeks": [int(va.week.min()), int(va.week.max())],
-                    "n_train": int(len(tr)), "n_val": int(len(va)), "id_overlap": int(len(set(tr.feedback_id) & set(va.feedback_id))),
-                    "week_overlap": int(len(set(tr.week) & set(va.week)))}
+                    "n_train": len(tr), "n_val": len(va), "id_overlap": len(set(tr.feedback_id) & set(va.feedback_id)),
+                    "week_overlap": len(set(tr.week) & set(va.week))}
     A["A1_folds"] = folds
     log("A1 label weeks", A["A1_label_weeks"])
     log("A1 folds (id_overlap / week_overlap must be 0):", {f: (v["id_overlap"], v["week_overlap"]) for f, v in folds.items()})
@@ -116,7 +117,7 @@ def main() -> None:
     P = pred.loc[va.index, ["issue_type_id", "severity", "actionable"]]
     base = summarize(T, P)
     dup = va.norm.isin(set(tr.norm)).to_numpy()
-    A["A2_exact_duplicates"] = {"val_rows": int(len(va)), "val_rows_whose_text_appears_in_train": int(dup.sum()),
+    A["A2_exact_duplicates"] = {"val_rows": len(va), "val_rows_whose_text_appears_in_train": int(dup.sum()),
                                 "score_all": round(base["classification_score"], 4),
                                 "score_without_duplicates": round(summarize(T[~dup], P[~dup])["classification_score"], 4),
                                 "n_without_duplicates": int((~dup).sum()),

@@ -19,7 +19,9 @@ URGENCY_WORDS = {"Fix today", "Fix within a day", "Fix this week", "Minor"}
 
 @pytest.fixture(scope="module")
 def data():
-    from voice import dashboard_data as dd  # the website's own loader adds the columns the pages and the assistant use
+    from voice import (
+        dashboard_data as dd,  # the website's own loader adds the columns the pages and the assistant use
+    )
 
     m, alerts, _ = dd.load_artifacts(dd.ART)
     return m, alerts
@@ -294,8 +296,9 @@ def test_the_private_settings_file_is_read_and_the_placeholder_ignored(monkeypat
 
 
 def test_the_settings_file_never_leaves_this_computer():
-    import package
     from pathlib import Path as P
+
+    import package
     assert package._is_excluded(P("FULL_CODE/.env"))
     ignored = (ROOT.parent / ".gitignore").read_text().splitlines()
     assert ".env" in ignored
@@ -309,6 +312,7 @@ def test_no_ai_set_up_says_how_to_fix_it(ctx):
 @pytest.fixture
 def web(monkeypatch):
     from fastapi.testclient import TestClient
+
     from api import workspace
     from api.main import app
     with TestClient(app) as c:

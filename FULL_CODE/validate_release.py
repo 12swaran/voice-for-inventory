@@ -1,11 +1,11 @@
 """Run reproducible release checks without starting the website or modifying algorithms."""
-from pathlib import Path
 import argparse
 import hashlib
 import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent.parent
 

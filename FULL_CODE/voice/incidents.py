@@ -95,6 +95,6 @@ def incident_counts(master: pd.DataFrame) -> dict:
     t = incident_table(master)
     has_store = t["store_id"].notna()
     multi = t["channels"].gt(1)
-    return {"operational_records": int(t["reports"].sum()), "incidents": int(len(t)),
+    return {"operational_records": int(t["reports"].sum()), "incidents": len(t),
             "records_with_store": int(t.loc[has_store, "reports"].sum()), "incidents_with_store": int(has_store.sum()),
             "incidents_reported_in_several_channels": int(multi.sum()), "records_in_those_incidents": int(t.loc[multi, "reports"].sum())}

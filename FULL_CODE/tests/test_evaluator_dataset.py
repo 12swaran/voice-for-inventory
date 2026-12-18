@@ -26,6 +26,7 @@ def inputs(tmp_path, monkeypatch):
 @pytest.mark.parametrize("sixth_file", [False, True])
 def test_existing_inputs_take_precedence_over_download(inputs, monkeypatch, sixth_file):
     import requests
+
     from voice import dashboard_data
 
     if sixth_file:
@@ -69,6 +70,7 @@ def test_missing_file_names_the_required_input(inputs, monkeypatch, capsys):
 def test_active_dataset_matches_website_and_api(monkeypatch, tmp_path):
     """Works with the original, a disguised pack or a folder passed via --data."""
     from fastapi.testclient import TestClient
+
     from api.main import app
     from voice import dashboard_data as dd
 

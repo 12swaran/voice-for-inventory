@@ -16,6 +16,7 @@ from sklearn.model_selection import GroupKFold
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RESULTS, jdump, load_prepared, load_taxonomy, splits  # noqa: E402
+
 from vos_classifier.model import VoSClassifier  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("e18", Path(__file__).resolve().parent / "18_severity_recall_tfidf.py")
@@ -40,7 +41,7 @@ def main() -> None:
     pick = sorted(ok, key=lambda k: (-round(mean[k]["high_or_critical_recall"], 6), k[1], k[0] is not None))[0]
     for k in sorted(mean, key=lambda k: (str(k[0]), k[1])):
         v = mean[k]
-        print(f"cw={str(k[0]):8s} delta={k[1]:.1f} cls={v['classification_score']:.4f} hiRec={v['high_or_critical_recall']:.3f} "
+        print(f"cw={k[0]!s:8s} delta={k[1]:.1f} cls={v['classification_score']:.4f} hiRec={v['high_or_critical_recall']:.3f} "
               f"crit={v['critical_recall']:.3f} sevF1={v['severity_weighted_f1']:.4f} {'OK' if k in ok else '  '}{' <= PICK' if k == pick else ''}")
 
     # equivalence check: config high_bias == experiment-18 score shift (main split)

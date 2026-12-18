@@ -8,9 +8,9 @@ import time
 import tracemalloc
 
 import pandas as pd
-
 from _common import RESULTS, master_and_cube
 from _finalists import FINALISTS
+
 from emerging.registry import run_config
 
 NORM = {"A1": "raw count (original keyword classifier)", "A2": "raw count, store_id rows only", "A3": "raw count",

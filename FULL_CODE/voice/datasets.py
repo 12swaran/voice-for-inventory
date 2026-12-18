@@ -1,23 +1,24 @@
 """Dataset validation, safe ZIP extraction, and isolated artifact processing."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import hashlib
 import io
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import shutil
 import time
-from typing import Any, Callable
 import zipfile
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pandas as pd
 
+from dataset_contract import REQUIRED_FILES
 from emerging.data import load_refs
 from timestamps import local_time
-from dataset_contract import REQUIRED_FILES
 from vos_classifier import load_engine
 from vos_classifier.policy import validate_taxonomy
 
@@ -150,11 +151,11 @@ def validate_dataset_dir(data_dir: str | Path) -> dict[str, Any]:
         }
 
     row_counts = {
-        "feedback.csv": int(len(fb)),
-        "feedback_labels_train.csv": int(len(labels)),
-        "store_master.csv": int(len(refs["store_master"])),
-        "issue_taxonomy.csv": int(len(refs["taxonomy"])),
-        "week_calendar.csv": int(len(refs["calendar"])),
+        "feedback.csv": len(fb),
+        "feedback_labels_train.csv": len(labels),
+        "store_master.csv": len(refs["store_master"]),
+        "issue_taxonomy.csv": len(refs["taxonomy"]),
+        "week_calendar.csv": len(refs["calendar"]),
     }
     for entry in files:
         entry["rows"] = row_counts.get(entry["name"])
@@ -187,12 +188,12 @@ def validate_dataset_dir(data_dir: str | Path) -> dict[str, Any]:
     created_parsed = local_time(fb["created_at"], errors="coerce") if "created_at" in fb.columns else pd.Series(dtype="datetime64[ns]")
     valid_dates = created_parsed.dropna() if not created_parsed.empty else created_parsed
     summary = {
-        "rows": int(len(fb)),
-        "feedback_rows": int(len(fb)),
-        "label_rows": int(len(labels)),
-        "stores": int(len(refs["store_master"])),
-        "issue_types": int(len(refs["taxonomy"])),
-        "weeks": int(len(refs["calendar"])),
+        "rows": len(fb),
+        "feedback_rows": len(fb),
+        "label_rows": len(labels),
+        "stores": len(refs["store_master"]),
+        "issue_types": len(refs["taxonomy"]),
+        "weeks": len(refs["calendar"]),
         "date_min": valid_dates.min().strftime("%Y-%m-%d") if not valid_dates.empty else "",
         "date_max": valid_dates.max().strftime("%Y-%m-%d") if not valid_dates.empty else "",
         "channels": sorted(fb["channel"].dropna().astype(str).unique().tolist()) if "channel" in fb.columns else [],
@@ -338,7 +339,7 @@ def process_dataset(
         "artifacts_dir": str(out_dir.resolve()),
         "dataset_hash": dataset_hash,
         "is_original": bool(is_original),
-        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "created_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "build_seconds": build_seconds,
         "rows": int(audit.get("rows", validation["summary"].get("rows", 0))),
         "flags": int(audit.get("flags", 0)),

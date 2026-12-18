@@ -1,2 +1,0 @@
-R5_predictions.csv verified unchanged (39769 rows) in 22.1s
-R5_emerging_flags.csv: 12 flags over 26 weeks; per-week detector time max 66.6s, mean 26.3s (workers=3)

@@ -1,7 +1,7 @@
 """Exercise real detector results, bounded model choices, isolation and untrusted input."""
 import json
-from pathlib import Path
 import time
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -129,8 +129,9 @@ def test_demo_uses_real_detector_and_never_writes_source(monkeypatch):
 
 
 def test_real_gemini_sdk_transport_is_scoped(monkeypatch):
-    from google.genai import _api_client
     from types import SimpleNamespace
+
+    from google.genai import _api_client
 
     requests = []
     def send(self, request, options, stream=False):
@@ -149,8 +150,9 @@ def test_real_gemini_sdk_transport_is_scoped(monkeypatch):
 
 
 def test_model_cannot_reselect_completed_tools(monkeypatch):
-    from google.genai import _api_client
     from types import SimpleNamespace
+
+    from google.genai import _api_client
     schemas = []
 
     def send(self, request, options, stream=False):

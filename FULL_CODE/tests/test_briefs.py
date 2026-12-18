@@ -4,11 +4,18 @@ import re
 
 import pandas as pd
 import pytest
+from conftest import FULL_CODE
 from pypdf import PdfReader
 
-from conftest import FULL_CODE
 from voice.backend import SEVERITY, summary
-from voice.escalation import CHAIN_WIDE, brief_scope, escalation_rule, is_escalated, is_watch, precision_statement
+from voice.escalation import (
+    CHAIN_WIDE,
+    brief_scope,
+    escalation_rule,
+    is_escalated,
+    is_watch,
+    precision_statement,
+)
 from voice.reports import prepare_region_brief, trend_direction, trend_text
 
 REPORTS = FULL_CODE / "artifacts" / "reports"

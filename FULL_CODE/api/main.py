@@ -31,7 +31,13 @@ from pydantic import BaseModel, Field
 
 from voice import dashboard_data as dd
 from voice.backend import SEVERITY, summary
-from voice.escalation import CHAIN_WIDE, brief_scope, escalation_rule, is_escalated, precision_statement
+from voice.escalation import (
+    CHAIN_WIDE,
+    brief_scope,
+    escalation_rule,
+    is_escalated,
+    precision_statement,
+)
 from voice.lab import CHANNELS, classify_table
 from voice.reports import prepare_region_brief
 from vos_classifier import load_engine

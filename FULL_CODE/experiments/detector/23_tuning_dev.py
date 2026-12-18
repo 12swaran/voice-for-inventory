@@ -9,7 +9,6 @@ from __future__ import annotations
 import sys
 
 import pandas as pd
-
 from _common import DATA, RESULTS, WORK, master_and_cube
 from _simrun import aggregate, by_kind, make_worlds, run
 

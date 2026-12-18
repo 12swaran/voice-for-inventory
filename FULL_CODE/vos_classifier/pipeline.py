@@ -180,7 +180,7 @@ class ClassifierPipeline:
 
     # ------------------------------------------------------------------------------------------------ training
     @classmethod
-    def train(cls, data_dir: str | Path, config: dict | None = None, review_margin: float = REVIEW_MARGIN) -> "ClassifierPipeline":
+    def train(cls, data_dir: str | Path, config: dict | None = None, review_margin: float = REVIEW_MARGIN) -> ClassifierPipeline:
         """Fit on ALL official labels in data_dir/feedback_labels_train.csv (weeks 1-13). Reads no other label file."""
         import sklearn
         data_dir = Path(data_dir)
@@ -196,7 +196,7 @@ class ClassifierPipeline:
         pipe = cls(VoSClassifier(json.loads(json.dumps(config or FINAL_CONFIG))), assets=assets)
         pipe.clf.fit(tr, assets["taxonomy"], pipe._emb(tr))
         pipe.meta.update(
-            engine_version=ENGINE_VERSION, n_train=int(len(tr)), train_seconds=round(time.perf_counter() - t0, 2),
+            engine_version=ENGINE_VERSION, n_train=len(tr), train_seconds=round(time.perf_counter() - t0, 2),
             train_weeks=[int(tr.week.min()), int(tr.week.max())], label_file=lab_path.name, label_sha256=_sha256(lab_path),
             label_counts={"issue_types": int(tr.issue_type_id.nunique()),
                           **{f"severity_{k}": int(v) for k, v in tr.severity.value_counts().items()},
@@ -261,7 +261,7 @@ class ClassifierPipeline:
         self.embedder = emb
 
     @staticmethod
-    def load(path: str | Path = DEFAULT_MODEL_PATH) -> "ClassifierPipeline":
+    def load(path: str | Path = DEFAULT_MODEL_PATH) -> ClassifierPipeline:
         import joblib
         # Only load trusted local models. Check the bundled binary before deserializing it.
         model = Path(path)

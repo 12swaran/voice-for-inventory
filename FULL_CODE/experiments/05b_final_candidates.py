@@ -44,7 +44,12 @@ def main() -> None:
             short = "tfidf_directsev_decact_rules" if name.startswith("D7") else "hybrid_directsev_decact_rules"
             de.run(f"ROLL {fold} {short}", c, ftr, fva, emb.get(ftr.feedback_id), emb.get(fva.feedback_id), rules=list(de.RULES_ALL), store=st)
             res["rolling"].setdefault(short, {})[fold] = st[f"ROLL {fold} {short}"]["metrics"]["all"]
-    from vos_classifier.metrics import ISSUE_TYPES, SEVERITIES, confusion, per_class_table
+    from vos_classifier.metrics import (
+        ISSUE_TYPES,
+        SEVERITIES,
+        confusion,
+        per_class_table,
+    )
     for name, short in (("D7 tfidf direct sev + decomposed act + all rules", "tfidf_directsev_decact_rules"),
                         ("D8 hybrid direct sev + decomposed act + all rules", "hybrid_directsev_decact_rules")):
         clf, pred = keep[name]

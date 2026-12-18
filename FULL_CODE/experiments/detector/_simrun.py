@@ -8,7 +8,13 @@ import pandas as pd
 
 from emerging.registry import LamCache, run_config
 from emerging.scoring import lead_score, match_flags
-from emerging.simulate import INCIDENT_KINDS, NULL_KINDS, build_world, real_background, synthetic_background
+from emerging.simulate import (
+    INCIDENT_KINDS,
+    NULL_KINDS,
+    build_world,
+    real_background,
+    synthetic_background,
+)
 
 ALL_KINDS = INCIDENT_KINDS + NULL_KINDS + ["mixed"]
 

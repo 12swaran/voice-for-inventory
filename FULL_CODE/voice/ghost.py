@@ -5,7 +5,7 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pandas as pd
 
@@ -46,7 +46,7 @@ TOPICS = {
 
 
 def _topics(text):
-    return [tag for tag, pattern in TOPICS.items() if re.search(pattern, text, re.I)]
+    return [tag for tag, pattern in TOPICS.items() if re.search(pattern, text, re.IGNORECASE)]
 
 
 def _gemini(key, context, timeout):
@@ -295,7 +295,7 @@ def investigate(data, alert, emit=lambda *args: None, *, simulated=False, key=""
         case.plan(fallback, aliases)
     steps.append(dict(tool="plan", finding=case.report["action"]))
     emit(TOOLS["plan"], case.report["action"])
-    case.report.update(mode=mode, reason=reason, steps=steps, created=datetime.now(timezone.utc).isoformat())
+    case.report.update(mode=mode, reason=reason, steps=steps, created=datetime.now(UTC).isoformat())
     return case.report
 
 

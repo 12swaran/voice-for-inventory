@@ -1,11 +1,12 @@
 import sys
 from pathlib import Path
+
 import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from voice.backend import validate, summary
 from emerging.data import load_refs
+from voice.backend import summary, validate
 from vos_classifier.stores import StoreResolver
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,6 +50,7 @@ def test_outputs_and_aggregation():
 def test_dashboard_pages():
     """Every page's data answers for the first, a warning and the last week, in every region."""
     from fastapi.testclient import TestClient
+
     from api.main import app
 
     with TestClient(app) as c:

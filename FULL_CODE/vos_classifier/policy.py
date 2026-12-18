@@ -39,16 +39,16 @@ HARM = re.compile(
     r"harass\w*|groped\b|touched me\b|molest\w*|assault\w*|slapped\b|thappad\b|hit me\b|pushed (?:me|my)\b|dhakka diya\b|"
     r"fell (?:and|on)\b|fisal gay\w*|slipped and\b|vazhukki vizh\w*|ghasarun pad\w*|electric shock\b|current laga\b|shock laga\b"
     r")",
-    re.I)
+    re.IGNORECASE)
 HIGH_FLOOR_TYPES = {"IT04", "IT06", "IT08", "IT10", "IT16", "IT17", "IT18"}
 
 # R4b critical_harm_ext: two more cases from the README definition of `critical`:
 # - "an allergen that is present but not declared on the label". For a labelling complaint (IT18), a mention of an
 #   allergy means an undeclared allergen.
 # - "assault". Physical contact by staff (IT04): grabbing, pushing, hitting. Verbal abuse stays `high`.
-UNDECLARED_ALLERGEN = re.compile(r"\ballerg\w*", re.I)
+UNDECLARED_ALLERGEN = re.compile(r"\ballerg\w*", re.IGNORECASE)
 PHYSICAL_ASSAULT = re.compile(
-    r"\b(?:grabbed\b|haath pakad\w*|dhakka (?:dil\w*|mar\w*|maara)\b|thalli\s?vitt\w*|adichaa?n\w*|maarl[ae]\b)", re.I)
+    r"\b(?:grabbed\b|haath pakad\w*|dhakka (?:dil\w*|mar\w*|maara)\b|thalli\s?vitt\w*|adichaa?n\w*|maarl[ae]\b)", re.IGNORECASE)
 
 
 # Words that mention a safety, hygiene, allergen or misconduct topic (English, Hinglish, Tamil, Marathi). A mention is weaker
@@ -56,12 +56,12 @@ PHYSICAL_ASSAULT = re.compile(
 # Decision and numbers: docs/evidence/safety_word_audit.json.
 SAFETY_WORDS = {
     "hygiene": re.compile(r"\b(?:cockroach\w*|rat|rats|rodent\w*|chuh[ae]\w*|jhurale?|jhural|undir|elis?|karappaan\w*|keed[ae]|kide|poochi\w*|puzhu\w*|"
-                          r"insects?|worms?|maggots?|flies|pests?|droppings?|mould\w*|mold|moldy|fungus|bhurshi|badbu|sadl[ae]\w*)\b", re.I),
+                          r"insects?|worms?|maggots?|flies|pests?|droppings?|mould\w*|mold|moldy|fungus|bhurshi|badbu|sadl[ae]\w*)\b", re.IGNORECASE),
     "safety": re.compile(r"\b(?:slipp\w*|fisal\w*|ghasr\w*|vazhukk\w*|wet floor|exposed wir\w*|loose wir\w*|shock|short circuit|sparks?|fire exit|"
-                         r"cordon\w*|hazard\w*|unsafe|khatarn\w*|dhok[ae]dayak|aabathu|injur\w*|chot|jakham\w*|kaayam|adi pat\w*)\b", re.I),
-    "allergen": re.compile(r"\b(?:allerg\w*|peanuts?(?! butter)|gluten|nuts? free|moongfali|shengdan\w*|nilakadalai|verkadalai)\b", re.I),
+                         r"cordon\w*|hazard\w*|unsafe|khatarn\w*|dhok[ae]dayak|aabathu|injur\w*|chot|jakham\w*|kaayam|adi pat\w*)\b", re.IGNORECASE),
+    "allergen": re.compile(r"\b(?:allerg\w*|peanuts?(?! butter)|gluten|nuts? free|moongfali|shengdan\w*|nilakadalai|verkadalai)\b", re.IGNORECASE),
     "misconduct": re.compile(r"\b(?:abus\w*|gaali\w*|gali di|shivi\w*|harass\w*|threat\w*|dhamk\w*|molest\w*|misbehav\w*|batta?me+z\w*|badtameez\w*|"
-                             r"cheat\w*|dhokha|fasavn\w*|yemaath\w*|mirat\w*)\b", re.I),
+                             r"cheat\w*|dhokha|fasavn\w*|yemaath\w*|mirat\w*)\b", re.IGNORECASE),
 }
 
 

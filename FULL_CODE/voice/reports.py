@@ -15,7 +15,13 @@ import pandas as pd
 from settings import load_settings
 
 from .actions import recommend_action
-from .escalation import CHAIN_WIDE, escalation_rule, is_escalated, is_watch, precision_statement
+from .escalation import (
+    CHAIN_WIDE,
+    escalation_rule,
+    is_escalated,
+    is_watch,
+    precision_statement,
+)
 from .incidents import assign_incidents
 
 MAX_PAGE1_ESCALATIONS = load_settings('product')['brief']['max_page1_escalations']
@@ -548,7 +554,7 @@ def prepare_region_brief(
         'week_index': week_idx,
         'kpis': {
             'total_feedback': len(cur),
-            'operational_complaints': int(len(op_cur)),
+            'operational_complaints': len(op_cur),
             'complaint_rate_pct': (100.0 * len(op_cur) / len(cur)) if len(cur) else None,
             'actionable': int(cur['actionable'].sum()) if not cur.empty else 0,
             'critical': critical_count,

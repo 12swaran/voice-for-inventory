@@ -1,9 +1,9 @@
 """The website: how it starts, that the built pages are served, and the theme, motion and accessibility rules."""
 from __future__ import annotations
 
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

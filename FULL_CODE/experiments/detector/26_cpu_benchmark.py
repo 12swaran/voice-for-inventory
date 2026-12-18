@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pandas as pd
 import psutil
-
 from _common import DATA, RESULTS, ROOT, WORK
 
 cmd_t = (ROOT / "submission" / "detector_cmd.txt").read_text().strip()

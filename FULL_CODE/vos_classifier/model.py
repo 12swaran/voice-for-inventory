@@ -34,7 +34,14 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC, LinearSVC
 
 from .features import metadata_matrix, model_text
-from .policy import NO_STORE_NEEDED, NON_ISSUE, SEV_ORDER, SEV_RANK, apply_policy, validate_taxonomy
+from .policy import (
+    NO_STORE_NEEDED,
+    NON_ISSUE,
+    SEV_ORDER,
+    SEV_RANK,
+    apply_policy,
+    validate_taxonomy,
+)
 
 DEFAULT_CONFIG = {
     "features": {"word": True, "char": True, "emb": False, "meta": True, "w_word": 1.0, "w_char": 1.0, "w_emb": 1.0, "w_meta": 0.5},
@@ -216,5 +223,5 @@ class VoSClassifier:
         joblib.dump(self, path, compress=3)
 
     @staticmethod
-    def load(path: str | Path) -> "VoSClassifier":
+    def load(path: str | Path) -> VoSClassifier:
         return joblib.load(path)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 from html import escape
 from pathlib import Path
@@ -266,7 +266,7 @@ class Sent(BaseModel):
 def email_sent(body: Sent) -> dict:
     if body.team not in teams():
         raise HTTPException(404, f"There is no team called {body.team} in this data.")
-    entry = {**body.model_dump(), "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    entry = {**body.model_dump(), "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
     with _lock:
         log = _read("email_log.json", [])
         log = (log if isinstance(log, list) else [])[-499:] + [entry]

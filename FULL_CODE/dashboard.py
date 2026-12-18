@@ -9,11 +9,11 @@ computer only. Run python FULL_CODE/prepare.py first to build the site and repor
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
 import sys
 import threading
 import webbrowser
+from pathlib import Path
 
 URL = "http://127.0.0.1:8600"
 

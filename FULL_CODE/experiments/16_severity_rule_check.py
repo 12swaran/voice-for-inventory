@@ -29,6 +29,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RESULTS, ROOT, jdump, load_prepared, load_taxonomy, splits  # noqa: E402
+
 import vos_classifier.policy as pol  # noqa: E402
 from vos_classifier.metrics import summarize  # noqa: E402
 from vos_classifier.model import VoSClassifier  # noqa: E402
@@ -40,7 +41,7 @@ HARM_V10 = re.compile(
     r"infection|infetion|pot bighad|pet kharab|beemar|bimar|aajari|sick|fever|"
     r"rash|allerg(ic)? reaction|reaction hua|reactioon|swallow|gilnar|nigal|choking|"
     r"harass|groped|touched me|molest|assault|slapped|thappad|hit me|pushed (me|my)|dhakka diya|"
-    r"fell (and|on)|fisal gay|slipped and|vazhukki vizh|ghasarun pad|electric shock|current laga|shock laga", re.I)
+    r"fell (and|on)|fisal gay|slipped and|vazhukki vizh|ghasarun pad|electric shock|current laga|shock laga", re.IGNORECASE)
 HARM_V11 = pol.HARM
 BASE = ["severity_floor", "non_issue", "store_routing"]
 VARIANTS = {

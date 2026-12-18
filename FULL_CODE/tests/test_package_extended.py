@@ -7,8 +7,8 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -243,6 +243,7 @@ def test_verify_archive_detects_tampering_and_prohibited_entries(tmp_path):
 
 def test_setup_only_reads_expected_csv_files_and_protects_existing_data(tmp_path, monkeypatch):
     import io
+
     import prepare
 
     buffer = io.BytesIO()

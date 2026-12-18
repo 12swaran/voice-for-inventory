@@ -29,7 +29,6 @@ Thumbs.db
 *.db-wal
 *.db-shm
 FULL_CODE/local_state/
-FULL_CODE/docs/PACKAGE_MANIFEST.json
 
 /PROJECT_STATUS.md
 

@@ -1,9 +1,9 @@
 """Detector explanations, live classification, official detector runner and grouped problems."""
 from __future__ import annotations
 
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -12,11 +12,12 @@ ROOT = Path(__file__).resolve().parents[2]
 FULL_CODE = ROOT / "FULL_CODE"
 sys.path.insert(0, str(FULL_CODE))
 
+from sklearn.svm import LinearSVC
+
 from emerging.config import FINAL_CONFIG
 from emerging.cube import build_cube
 from emerging.data import load_refs
 from emerging.registry import run_config
-from sklearn.svm import LinearSVC
 from voice.backend import problem_groups
 from voice.explain import detector_trace
 from voice.lab import classify_one, classify_table, read_feedback_csv, run_detector
@@ -132,6 +133,7 @@ def test_problem_groups_keep_every_serious_complaint():
 
 def test_first_run_screen_without_artifacts(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
+
     from api.main import app
     from voice import dashboard_data as dd
 
@@ -146,6 +148,7 @@ def test_first_run_screen_without_artifacts(tmp_path, monkeypatch):
 
 def test_lab_and_workspace_in_the_website():
     from fastapi.testclient import TestClient
+
     from api.main import app
 
     with TestClient(app) as c:

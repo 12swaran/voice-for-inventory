@@ -41,7 +41,7 @@ def main() -> None:
     inc = pd.read_csv(D / "emerging_incidents_train.csv")
 
     R: dict = {}
-    R["files"] = {n: dict(rows=int(len(df)), cols=list(df.columns), dtypes={c: str(t) for c, t in df.dtypes.items()})
+    R["files"] = {n: dict(rows=len(df), cols=list(df.columns), dtypes={c: str(t) for c, t in df.dtypes.items()})
                   for n, df in [("feedback", fb), ("labels", lab), ("taxonomy", tax), ("stores", sm), ("calendar", cal), ("incidents", inc)]}
     R["missing_feedback"] = {c: int(fb[c].isna().sum()) for c in fb.columns}
     R["missing_labels"] = {c: int(lab[c].isna().sum()) for c in lab.columns}
@@ -77,9 +77,9 @@ def main() -> None:
     floor = dict(zip(tax.issue_type_id, tax.policy_severity_floor))
     order = {"low": 0, "medium": 1, "high": 2, "critical": 3}
     below = lab[lab.severity.map(order) < lab.issue_type_id.map(floor).map(order)]
-    R["labels_below_policy_floor"] = int(len(below))
+    R["labels_below_policy_floor"] = len(below)
     ni_act = lab[lab.issue_type_id.str.startswith("NI") & (lab.actionable == 1)]
-    R["non_issue_labelled_actionable"] = int(len(ni_act))
+    R["non_issue_labelled_actionable"] = len(ni_act)
     R["non_issue_severity"] = lab[lab.issue_type_id.str.startswith("NI")].severity.value_counts().astype(int).to_dict()
 
     # actionable vs store availability among IT01-IT22/IT30 (store-dependent)
@@ -124,14 +124,14 @@ def main() -> None:
     # do identical texts carry identical labels?
     g = m.groupby("norm").agg(n=("issue_type_id", "size"), ni=("issue_type_id", "nunique"), ns=("severity", "nunique"), na=("actionable", "nunique"))
     g = g[g.n > 1]
-    R["labelled_norm_groups_with_repeats"] = int(len(g))
+    R["labelled_norm_groups_with_repeats"] = len(g)
     R["labelled_norm_groups_conflicting_issue"] = int((g.ni > 1).sum())
     R["labelled_norm_groups_conflicting_severity"] = int((g.ns > 1).sum())
     R["labelled_norm_groups_conflicting_actionable"] = int((g.na > 1).sum())
 
     # train(1-10) vs val(11-13) overlap in normalised text
     tr, va = m[m.week <= 10], m[m.week >= 11]
-    R["split_sizes_w1_10_vs_w11_13"] = [int(len(tr)), int(len(va))]
+    R["split_sizes_w1_10_vs_w11_13"] = [len(tr), len(va)]
     R["val_rows_with_norm_text_seen_in_train"] = int(va.norm.isin(set(tr.norm)).sum())
     # labelled texts that also appear in weeks 14-26 unlabelled
     test_norm = set(fb.loc[fb.week >= 14, "norm"])

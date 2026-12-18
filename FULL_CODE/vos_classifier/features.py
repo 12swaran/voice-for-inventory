@@ -17,7 +17,7 @@ from timestamps import local_time
 
 _REPEAT = re.compile(r"([a-z])\1{2,}")
 _EMOJI = re.compile("([\U0001F300-\U0001FAFF\u2600-\u27BF])")
-_REDACT = re.compile(r"\[redacted\]", re.I)
+_REDACT = re.compile(r"\[redacted\]", re.IGNORECASE)
 
 
 def clean_text(t: str) -> str:
@@ -28,7 +28,7 @@ def clean_text(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
-_TURN = re.compile(r"\b(agent|customer)\s*:", re.I)
+_TURN = re.compile(r"\b(agent|customer)\s*:", re.IGNORECASE)
 
 
 def customer_turns(t: str) -> str:

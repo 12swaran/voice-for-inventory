@@ -6,8 +6,8 @@ import subprocess
 
 import pandas as pd
 import pytest
-
 from conftest import FULL_CODE, ROOT, missing_data
+
 from voice.escalation import EVIDENCE, escalation_rule, precision_statement
 from voice.reports import trend_rule
 
@@ -70,7 +70,7 @@ def test_no_references_to_folders_that_are_not_shipped(doc):
     for line in doc.read_text(encoding="utf-8").splitlines():
         if re.search(r"(?<![\w/.-])(?:research|original|work|pack)/", line):
             assert re.search(
-                r"external|not shipped|not in the repository|excluded|never packaged", line, re.I
+                r"external|not shipped|not in the repository|excluded|never packaged", line, re.IGNORECASE
             ), f"{doc.name}: {line[:160]}"
 
 

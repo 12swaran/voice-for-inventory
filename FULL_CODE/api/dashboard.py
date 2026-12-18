@@ -17,10 +17,12 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from voice import dashboard_data as dd
 from voice.actions import get_action_details
-from voice.ghost import weekly_actions
 from voice.backend import aggregate, problem_groups, summary
 from voice.escalation import CHAIN_WIDE, brief_scope, is_escalated, is_serious, is_watch
-from voice.replay import replay_data, series as rate_series, template as replay_template
+from voice.ghost import weekly_actions
+from voice.replay import replay_data
+from voice.replay import series as rate_series
+from voice.replay import template as replay_template
 from voice.workflow import workflow_summary
 
 router = APIRouter(prefix="/api")

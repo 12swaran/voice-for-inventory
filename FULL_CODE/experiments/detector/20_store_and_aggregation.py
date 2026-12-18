@@ -9,8 +9,8 @@ import re
 
 import numpy as np
 import pandas as pd
-
 from _common import RESULTS, WORK, dump, master_and_cube
+
 from vos_classifier.stores import StoreResolver
 
 refs, fb, pred, m, cube = master_and_cube()
@@ -44,8 +44,8 @@ has["text_store"] = [x.store_id_inferred for x in tr]
 has["text_src"] = [x.source for x in tr]
 resolved = has[has["text_store"].notna()]
 rep["text_resolution_check"] = {
-    "rows_with_store_id_and_locality_in_text": int(len(has)),
-    "resolved_exact_from_text_alone": int(len(resolved)),
+    "rows_with_store_id_and_locality_in_text": len(has),
+    "resolved_exact_from_text_alone": len(resolved),
     "agree_with_store_id": round(float((resolved["text_store"] == resolved["store_id_original"]).mean()), 4) if len(resolved) else None,
     "ambiguous_from_text_alone": int((has["text_src"] == "ambiguous").sum()),
 }
@@ -65,7 +65,7 @@ ours = nost["evidence_ok"].to_numpy()
 ok_ours = nost[ours]
 official_match_ours = [loc[s] in t for s, t in zip(ok_ours["store_id_resolved"], ok_ours["text"].str.lower())]
 rep["official_rule_agreement"] = {
-    "rows_without_store_id": int(len(nost)),
+    "rows_without_store_id": len(nost),
     "official_rule_accepts_some_store": int(official_any.sum()),
     "official_rule_accepts_2plus_stores": int((n_official_stores >= 2).sum()),
     "ours_evidence_eligible": int(ours.sum()),

@@ -1,8 +1,12 @@
 """Reproducibility checks, with sockets blocked during inference."""
 
+import json
+import socket
+import tempfile
 from pathlib import Path
-import json, socket, tempfile
+
 import pandas as pd
+
 from emerging.engine import run_week
 from freeze_hashes import differences
 

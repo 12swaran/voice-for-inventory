@@ -25,19 +25,28 @@ import json
 import os
 import re
 import time
-from pathlib import Path
 import urllib.error
 import urllib.request
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
+from pathlib import Path
 
 import pandas as pd
 
-from voice.ask_tools import ALL_REGIONS, NO_STORE, TOOLS, AskContext, _stores, _week_words, _weeks, run_tool
+from voice.ask_tools import (
+    ALL_REGIONS,
+    NO_STORE,
+    TOOLS,
+    AskContext,
+    _stores,
+    _week_words,
+    _weeks,
+    run_tool,
+)
 from voice.kit import urgency_words
 
-__all__ = ["AskContext", "Reply", "ask", "available_providers", "system_prompt", "ALL_REGIONS", "NO_STORE"]
+__all__ = ["ALL_REGIONS", "NO_STORE", "AskContext", "Reply", "ask", "available_providers", "system_prompt"]
 
 MAX_TOOL_ROUNDS = 8          # rounds of lookups per question; then the AI must answer with what it has
 MAX_QUESTION_CHARS = 1000
@@ -355,7 +364,7 @@ class OllamaProvider:
             msg = self._post("/api/chat", body).get("message", {})
             calls = msg.get("tool_calls") or []
             if not calls:
-                return re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
+                return re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.DOTALL).strip()
             messages.append(msg)
             for c in calls:
                 fn = c.get("function", {})

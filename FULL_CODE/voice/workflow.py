@@ -6,11 +6,12 @@ submissions, or classifier training inputs.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
 import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+
 import pandas as pd
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[1] / "local_state" / "workflow.db"
@@ -50,7 +51,7 @@ def dataset_db_path(dataset_key: str | None) -> Path | None:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _connect(db_path: str | Path | None = None) -> sqlite3.Connection:
@@ -484,9 +485,9 @@ def workflow_summary(db_path: str | Path | None = None) -> dict:
             if k in status_counts:
                 status_counts[k] = int(v)
     return {
-        "total_workflow_items": int(len(wf)),
+        "total_workflow_items": len(wf),
         "feedback_workflow_items": int((wf["item_type"] == "feedback").sum()) if not wf.empty else 0,
         "alert_workflow_items": int((wf["item_type"] == "alert").sum()) if not wf.empty else 0,
         "status_counts": status_counts,
-        "human_corrections": int(len(hc)),
+        "human_corrections": len(hc),
     }

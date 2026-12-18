@@ -18,6 +18,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RESULTS, ROOT, jdump  # noqa: E402
+
 from vos_classifier.metrics import summarize  # noqa: E402
 
 IND = ROOT / "independent_eval"
@@ -63,22 +64,22 @@ def main() -> None:
     pair = {}
     if T and E:
         d = side[side[f"{T}__issue"] != side[f"{E}__issue"]]
-        pair["tfidf_vs_e5"] = {"n": int(len(d)), "tfidf_matches_ref": int((d[f"{T}__issue"] == d.ref_issue_type_id).sum()),
+        pair["tfidf_vs_e5"] = {"n": len(d), "tfidf_matches_ref": int((d[f"{T}__issue"] == d.ref_issue_type_id).sum()),
                                "e5_matches_ref": int((d[f"{E}__issue"] == d.ref_issue_type_id).sum()),
-                               "by_lang": {l: {"n": int(len(g)), "tfidf": int((g[f"{T}__issue"] == g.ref_issue_type_id).sum()),
+                               "by_lang": {l: {"n": len(g), "tfidf": int((g[f"{T}__issue"] == g.ref_issue_type_id).sum()),
                                                "e5": int((g[f"{E}__issue"] == g.ref_issue_type_id).sum())}
                                            for l, g in d.groupby("lang_heuristic")}}
     if T and H:
         d = side[side[f"{T}__issue"] != side[f"{H}__issue"]]
-        pair["tfidf_vs_hybrid"] = {"n": int(len(d)), "tfidf_matches_ref": int((d[f"{T}__issue"] == d.ref_issue_type_id).sum()),
+        pair["tfidf_vs_hybrid"] = {"n": len(d), "tfidf_matches_ref": int((d[f"{T}__issue"] == d.ref_issue_type_id).sum()),
                                    "hybrid_matches_ref": int((d[f"{H}__issue"] == d.ref_issue_type_id).sum()),
-                                   "by_lang": {l: {"n": int(len(g)), "tfidf": int((g[f"{T}__issue"] == g.ref_issue_type_id).sum()),
+                                   "by_lang": {l: {"n": len(g), "tfidf": int((g[f"{T}__issue"] == g.ref_issue_type_id).sum()),
                                                    "hybrid": int((g[f"{H}__issue"] == g.ref_issue_type_id).sum())}
                                                for l, g in d.groupby("lang_heuristic")}}
         for tgt, c in (("severity", "sev"), ("actionable", "act")):
             d = side[side[f"{T}__{c}"] != side[f"{H}__{c}"]]
             ref = side.loc[d.index, "ref_severity" if c == "sev" else "ref_actionable"]
-            pair[f"tfidf_vs_hybrid_{tgt}"] = {"n": int(len(d)), "tfidf_matches_ref": int((d[f"{T}__{c}"] == ref).sum()),
+            pair[f"tfidf_vs_hybrid_{tgt}"] = {"n": len(d), "tfidf_matches_ref": int((d[f"{T}__{c}"] == ref).sum()),
                                               "hybrid_matches_ref": int((d[f"{H}__{c}"] == ref).sum())}
     out["pairwise_disagreements"] = pair
 
@@ -137,7 +138,7 @@ def main() -> None:
     for c in ("human_issue_type_id", "human_severity", "human_actionable", "human_notes"):
         q[c] = ""
     q.to_csv(IND / "human_review_queue.csv", index=False, encoding="utf-8-sig")
-    out["human_review_queue"] = {"rows": int(len(q)), "ambiguous": int((q.ambiguous == 1).sum()),
+    out["human_review_queue"] = {"rows": len(q), "ambiguous": int((q.ambiguous == 1).sum()),
                                  "models_unanimous_against_reference": int((all_disagree_issue & all_agree_each_other).sum())}
 
     ex = side[(side[f"{T}__issue"] != side.ref_issue_type_id) | (side[f"{T}__sev"] != side.ref_severity) |

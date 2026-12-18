@@ -10,8 +10,11 @@ import requests
 from fastapi.testclient import TestClient
 
 from api.main import app as website
-from whatsapp_agent import ai_processor, briefing_generator as bg, client as wa_client, config, data_adapter, database as db, dispatch
-from whatsapp_agent import message_handler as mh, webhook_server
+from whatsapp_agent import ai_processor, config, data_adapter, dispatch, webhook_server
+from whatsapp_agent import briefing_generator as bg
+from whatsapp_agent import client as wa_client
+from whatsapp_agent import database as db
+from whatsapp_agent import message_handler as mh
 from whatsapp_agent.client import Client, WhatsAppError, validate
 from whatsapp_agent.contact_manager import RecipientRefused, may_command, recipient
 

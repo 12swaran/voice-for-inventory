@@ -13,8 +13,8 @@ import json
 
 import numpy as np
 import pandas as pd
+from _common import DATA, RESULTS, ROOT, classify_cached, dump, load_refs
 
-from _common import DATA, RESULTS, ROOT, dump, classify_cached, load_refs
 from emerging.evidence import EvidenceChecker
 
 SUB = ROOT / "submission"
@@ -60,7 +60,7 @@ per.to_csv(RESULTS / "evidence_per_flag.csv", index=False)
 rep = {
     "official_evaluate_public_weeks_1_13": {k: r[k] for k in ("n_flags", "n_flags_valid", "n_flags_rejected", "rejection_reasons", "avg_flags_per_week",
                                                              "flood_factor", "lead_score_raw", "lead_score", "flag_precision", "incidents")},
-    "all_weeks": {"flags": int(len(per)), "valid_local": int(per["flag_valid_local"].sum()),
+    "all_weeks": {"flags": len(per), "valid_local": int(per["flag_valid_local"].sum()),
                   "rejected_local": int((~per["flag_valid_local"]).sum()),
                   "mean_cited_ids": round(float(per["n_cited"].mean()), 2), "min_cited_ids": int(per["n_cited"].min()) if len(per) else None,
                   "flags_with_2plus_confident_records": int((per["confident_cited"] >= 2).sum()),

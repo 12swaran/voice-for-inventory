@@ -20,7 +20,18 @@ import pandas as pd
 from sklearn.model_selection import GroupKFold
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RESULTS, EmbStore, Timer, baseline_predict, eval_slices, jdump, load_prepared, load_taxonomy, splits  # noqa: E402
+from common import (  # noqa: E402
+    RESULTS,
+    EmbStore,
+    Timer,
+    baseline_predict,
+    eval_slices,
+    jdump,
+    load_prepared,
+    load_taxonomy,
+    splits,
+)
+
 from vos_classifier.metrics import binary_f1, macro_f1, weighted_f1  # noqa: E402
 from vos_classifier.model import FeatureBuilder, make_estimator, scores  # noqa: E402
 
@@ -28,6 +39,7 @@ TARGETS = {"issue": ("issue_type_id", macro_f1), "severity": ("severity", weight
 GRID = {"svm": [0.1, 0.3, 1.0, 3.0], "lr": [10.0, 100.0], "rbf": [1.0, 3.0, 10.0]}
 EMB_TAG = "onnx-int8_query"
 import warnings  # noqa: E402
+
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 FEATURE_SETS = {

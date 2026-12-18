@@ -1,5 +1,7 @@
 import argparse
+
 from voice.backend import build
+
 p = argparse.ArgumentParser()
 p.add_argument('--data', default='data')
 p.add_argument('--out', default='FULL_CODE/artifacts')

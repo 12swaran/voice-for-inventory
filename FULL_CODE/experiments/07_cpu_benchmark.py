@@ -34,7 +34,7 @@ def one(scenario: str, n: int, threads: int, batch: int, maxlen: int) -> dict:
     if n == -1:      # "late-week historical prefix": everything up to the Sunday of week 26 minus 0 (= full) / week 20
         pass
     rows = fb if n == 0 else fb.iloc[:n] if n > 0 else fb[pd.to_datetime(fb.created_at) < pd.Timestamp(pd.read_csv(data / "week_calendar.csv").week_start.iloc[20])]
-    r = {"scenario": scenario, "n_rows": int(len(rows)), "threads": threads, "batch": batch, "max_len": maxlen, "import_s": round(t_imp, 2)}
+    r = {"scenario": scenario, "n_rows": len(rows), "threads": threads, "batch": batch, "max_len": maxlen, "import_s": round(t_imp, 2)}
 
     if scenario in ("e5_onnx_int8", "e5_onnx_fp32", "e5_torch"):
         from vos_classifier.embed import E5Embedder

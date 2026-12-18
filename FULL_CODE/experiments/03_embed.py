@@ -52,7 +52,7 @@ def main() -> None:
     t = tag(a.backend, a.prefix)
     np.save(W / f"emb_{t}_{a.rows}.npy", X)
     df[["feedback_id"]].to_csv(W / f"emb_{t}_{a.rows}_ids.csv", index=False)
-    info = dict(model=f"cidcodes/indic-e5-small@{MODEL_REVISION}", backend=a.backend, prefix=a.prefix, rows=int(len(df)),
+    info = dict(model=f"cidcodes/indic-e5-small@{MODEL_REVISION}", backend=a.backend, prefix=a.prefix, rows=len(df),
                 threads=emb.threads, batch=a.batch, load_seconds=round(emb.load_seconds, 2), embed_seconds=round(dt, 2),
                 records_per_second=round(len(df) / dt, 1), rss_delta_mb=round((proc.memory_info().rss - rss0) / 2**20, 1),
                 peak_rss_mb=round(proc.memory_info().peak_wset / 2**20, 1) if hasattr(proc.memory_info(), "peak_wset") else None)

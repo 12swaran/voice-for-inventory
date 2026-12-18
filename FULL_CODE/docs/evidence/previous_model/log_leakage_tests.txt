@@ -1,6 +1,0 @@
-ok  classifier predictions of earlier rows unchanged by later rows (weeks (4, 12, 20))
-ok  all 26 weeks: flags from data truncated at the week's Sunday == flags inside a full-data run
-ok  a 2,400-record future spike in week 14 leaves weeks 1-13 unchanged
-ok  CLI path: week 8 flags identical with a truncated file and with the full file (1 flags)
-ALL LEAKAGE TESTS PASSED
-EXIT=0

@@ -13,8 +13,11 @@ from __future__ import annotations
 import logging
 import re
 import secrets
+from datetime import UTC
 
-from whatsapp_agent import ai_processor, briefing_generator as bg, data_adapter, database as db, report_sender, voice_processor
+from whatsapp_agent import ai_processor, data_adapter, report_sender, voice_processor
+from whatsapp_agent import briefing_generator as bg
+from whatsapp_agent import database as db
 from whatsapp_agent.client import Client, WhatsAppError
 from whatsapp_agent.config import Settings, mask
 from whatsapp_agent.contact_manager import may_command
@@ -106,10 +109,10 @@ def handle_message(msg: dict, cfg: Settings, client: Client) -> None:
         with db.connect() as con:
             db.audit(con, "ignored_sender", f"Message from {mask(sender)}, which is not the allowed number")
         return
-    from datetime import datetime, timezone
+    from datetime import datetime
     at = None
     if str(msg.get("timestamp", "")).isdigit():
-        at = datetime.fromtimestamp(int(msg["timestamp"]), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        at = datetime.fromtimestamp(int(msg["timestamp"]), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     with db.connect() as con:
         db.touch_inbound(con, sender, at)
         db.audit(con, "message_received", f"{msg.get('type', 'unknown')} message from the manager")

@@ -30,6 +30,7 @@ from sklearn.model_selection import GroupKFold
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RESULTS, jdump, load_prepared, load_taxonomy, splits  # noqa: E402
+
 from vos_classifier.metrics import summarize  # noqa: E402
 from vos_classifier.model import VoSClassifier, scores  # noqa: E402
 from vos_classifier.pipeline import FINAL_CONFIG  # noqa: E402

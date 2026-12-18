@@ -3,21 +3,22 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from dataset_contract import is_public_pack
 from emerging.config import FINAL_CONFIG
-from timestamps import local_time
 from emerging.cube import build_cube
-from emerging.data import load_refs, enrich
+from emerging.data import enrich, load_refs
 from emerging.engine import load_classifier
-from emerging.registry import LamCache, THRESH_KEY, run_config, score_config
-from emerging.select import cite_evidence
 from emerging.evidence import EvidenceChecker
+from emerging.registry import THRESH_KEY, LamCache, run_config, score_config
+from emerging.select import cite_evidence
+from timestamps import local_time
 
 from .actions import recommend_action
 from .escalation import CHAIN_WIDE, is_escalated, is_serious
@@ -250,7 +251,7 @@ def validate(fb: pd.DataFrame, refs: dict, *, strict: bool = True) -> dict[str, 
         'explicit_store_coverage_pct': round(100.0 * (len(fb) - missing_store) / len(fb), 2) if len(fb) else 0.0,
     }
     return {
-        'rows': int(len(fb)),
+        'rows': len(fb),
         'empty_text': empty_text,
         'missing_rating': missing_rating,
         'missing_store': missing_store,
@@ -290,7 +291,7 @@ def validate_labels(labels: pd.DataFrame, fb: pd.DataFrame, refs: dict) -> dict[
     bad_act = int((~pd.to_numeric(labels['actionable'], errors='coerce').isin([0, 1])).sum())
     if bad_act:
         errors.append(_audit_entry('labels', 'invalid_actionable', f'{bad_act} labels have invalid actionable flag', count=bad_act))
-    return {'rows': int(len(labels)), 'errors': errors, 'ok': len(errors) == 0}
+    return {'rows': len(labels), 'errors': errors, 'ok': len(errors) == 0}
 
 
 def validate_enriched(fb: pd.DataFrame, pred: pd.DataFrame, master: pd.DataFrame, refs: dict) -> dict[str, Any]:
@@ -337,7 +338,7 @@ def validate_enriched(fb: pd.DataFrame, pred: pd.DataFrame, master: pd.DataFrame
         errors.append(_audit_entry('policy', 'invalid_non_issue_label', f'{ni_bad} NI* record(s) marked actionable or >low', count=ni_bad))
 
     return {
-        'rows': int(len(master)),
+        'rows': len(master),
         'unmatched_taxonomy': unmatched_tax,
         'unmatched_calendar': unmatched_cal,
         'unmatched_store': unmatched_store,
@@ -418,8 +419,8 @@ def aggregate(
 
     if not dims:
         row = {
-            'total_feedback': int(len(work)),
-            'exposure_feedback': int(len(work)),
+            'total_feedback': len(work),
+            'exposure_feedback': len(work),
             'operational_complaints': int(work['_op'].sum()),
             'actionable': int(work['_act'].sum()),
             'critical': int(work['_crit'].sum()),
@@ -447,7 +448,7 @@ def aggregate(
             .reset_index()
         )
         if not exp_dims:
-            out['exposure_feedback'] = int(len(work))
+            out['exposure_feedback'] = len(work)
         elif exp_dims == dims:
             out['exposure_feedback'] = out['total_feedback']
         else:
@@ -519,7 +520,7 @@ def rate_comparison(
     )
 
     if not exp_dims:
-        out['prev_exposure_feedback'] = int(len(prev_all))
+        out['prev_exposure_feedback'] = len(prev_all)
     else:
         prev_exp = prev_all.groupby(exp_dims, dropna=False).size().reset_index(name='prev_exposure_feedback')
         out = out.merge(prev_exp, on=exp_dims, how='left')
@@ -603,7 +604,7 @@ def summary(
         sev_ranks = g_sorted['severity'].map(SEVERITY)
         sev = max(g_sorted['severity'], key=SEVERITY.get)
         n_stores = int(g_sorted['store_id_resolved'].dropna().nunique())
-        ev_count = int(g_sorted['evidence_ok'].astype(bool).sum()) if 'evidence_ok' in g_sorted else int(len(g_sorted))
+        ev_count = int(g_sorted['evidence_ok'].astype(bool).sum()) if 'evidence_ok' in g_sorted else len(g_sorted)
 
         if flags_week.empty:
             em_count = 0
@@ -618,7 +619,7 @@ def summary(
             max_severity=sev,
             mean_severity_rank=float(sev_ranks.mean()),
             actionable_frac=float(g_sorted['actionable'].mean()),
-            complaints=int(len(g_sorted)),
+            complaints=len(g_sorted),
             rate_pct=rate,
             trend_pp=trend,
             affected_stores=n_stores,
@@ -649,7 +650,7 @@ def summary(
             group: key,
             'issue_type': first_row['issue_type'],
             'owner_function': first_row['owner_function'],
-            'complaints': int(len(g_sorted)),
+            'complaints': len(g_sorted),
             'exposure': exposure,
             'rate_pct': rate,
             'prev_rate_pct': prev_rate,
@@ -783,7 +784,7 @@ def build(
     audit.update(
         classifier=how,
         incidents=incident_counts(master),
-        flags=int(len(flags)),
+        flags=len(flags),
         valid_flags=int(check['flag_valid'].sum()) if len(check) else 0,
         reports=report_info,
         build_seconds=round(time.perf_counter() - t0, 3),

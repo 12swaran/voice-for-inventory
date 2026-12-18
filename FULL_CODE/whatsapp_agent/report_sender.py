@@ -9,7 +9,8 @@ import pandas as pd
 
 from voice.backend import SEVERITY, summary
 from voice.reports import prepare_region_brief, render_brief_pdf
-from whatsapp_agent import data_adapter, database as db
+from whatsapp_agent import data_adapter
+from whatsapp_agent import database as db
 from whatsapp_agent.client import Client
 
 

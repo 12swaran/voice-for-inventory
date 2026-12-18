@@ -1,4 +1,5 @@
 import pandas as pd
+
 from voice.replay import series
 
 
@@ -40,7 +41,8 @@ def test_store_replay_counts_only_the_issue_and_keeps_regional_alerts():
 
 def test_replay_escapes_dataset_content(monkeypatch):
     from fastapi.testclient import TestClient
-    import api.dashboard as dashboard
+
+    from api import dashboard
     from api.main import app
     monkeypatch.setattr(dashboard, "replay_data", lambda *args: {"unsafe": "</script><script>bad()"})
     with TestClient(app) as c:

@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-
 from _common import DATA, RESULTS, master_and_cube  # noqa: E402
+
 from emerging.registry import LamCache  # noqa: E402
 
 OUT = RESULTS / "charts"

@@ -13,9 +13,9 @@ import json
 
 import numpy as np
 import pandas as pd
-
 from _common import DATA, FULL_CODE
 from _simrun import aggregate, make_worlds, run
+
 from emerging.config import FINAL_CONFIG
 from emerging.cube import build_cube
 from emerging.data import enrich, load_refs

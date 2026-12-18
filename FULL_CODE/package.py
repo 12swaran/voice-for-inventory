@@ -8,8 +8,8 @@ import json
 import re
 import subprocess
 import tempfile
-from pathlib import Path
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = "FULL_CODE/docs/PACKAGE_MANIFEST.json"

@@ -4,10 +4,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import zipfile
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -18,9 +18,6 @@ ROOT = FULL_CODE.parent
 if str(FULL_CODE) not in sys.path:
     sys.path.insert(0, str(FULL_CODE))
 
-from vos_classifier import classify_feedback, load_engine
-from vos_classifier.model import VoSClassifier
-from vos_classifier.policy import validate_taxonomy
 from voice.backend import build
 from voice.datasets import (
     REQUIRED_FILES,
@@ -32,6 +29,9 @@ from voice.datasets import (
     validate_dataset_dir,
 )
 from voice.workflow import dataset_db_path, resolve_db_path
+from vos_classifier import classify_feedback, load_engine
+from vos_classifier.model import VoSClassifier
+from vos_classifier.policy import validate_taxonomy
 
 
 def _load_official_taxonomy() -> pd.DataFrame:

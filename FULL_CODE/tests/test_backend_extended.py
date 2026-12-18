@@ -33,13 +33,20 @@ from voice.backend import (
     validate_labels,
     validate_refs,
 )
-from voice.reports import MAX_PAGE1_ESCALATIONS, prepare_region_brief, render_brief_html, render_brief_pdf, render_appendix_html, render_appendix_pdf
+from voice.reports import (
+    MAX_PAGE1_ESCALATIONS,
+    prepare_region_brief,
+    render_appendix_html,
+    render_appendix_pdf,
+    render_brief_html,
+    render_brief_pdf,
+)
 
 
 def _extract_pdf_streams(pdf_bytes: bytes) -> list[str]:
     assert pdf_bytes.startswith(b'%PDF-1.4')
     assert b'%%EOF' in pdf_bytes[-32:]
-    streams = re.findall(rb'stream\n(.*?)\nendstream', pdf_bytes, re.S)
+    streams = re.findall(rb'stream\n(.*?)\nendstream', pdf_bytes, re.DOTALL)
     return [zlib.decompress(s).decode('latin-1') for s in streams]
 
 

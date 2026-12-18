@@ -17,6 +17,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RESULTS, ROOT, baseline_predict, jdump, load_prepared, load_taxonomy  # noqa: E402
+
 from vos_classifier.embed import E5Embedder  # noqa: E402
 from vos_classifier.metrics import summarize  # noqa: E402
 from vos_classifier.model import VoSClassifier  # noqa: E402

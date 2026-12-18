@@ -13,7 +13,13 @@ import pandas as pd
 from emerging import detectors as D
 from emerging.cube import Cube
 from emerging.registry import THRESH_KEY, LamCache, run_config, score_config
-from vos_classifier.policy import HARM, NO_STORE_NEEDED, PHYSICAL_ASSAULT, SEV_RANK, UNDECLARED_ALLERGEN
+from vos_classifier.policy import (
+    HARM,
+    NO_STORE_NEEDED,
+    PHYSICAL_ASSAULT,
+    SEV_RANK,
+    UNDECLARED_ALLERGEN,
+)
 
 WATCH_SCORE = 0.6      # store/issue pairs that ever reach 60% of the alarm line are kept for display only
 PART_NAMES = {"ewma": "ewma", "cusum": "cusum", "count": "spike"}

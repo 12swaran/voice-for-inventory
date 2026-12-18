@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -265,6 +265,7 @@ def test_complete_filters_and_backend_summary_compatibility():
 @pytest.fixture
 def client():
     from fastapi.testclient import TestClient
+
     from api.main import app
     with TestClient(app) as c:
         yield c
@@ -320,6 +321,7 @@ def test_website_flows_and_persistence(tmp_path, monkeypatch, client):
 def test_responsibility_view_matches_the_evidence_files(client):
     """Fault F7: precision statements and the per-language table come from the committed JSON files."""
     import json
+
     from voice.escalation import escalation_rule, load_evidence, precision_statement
     s = client.get("/api/lab/scores").json()
     val = load_evidence("validation")

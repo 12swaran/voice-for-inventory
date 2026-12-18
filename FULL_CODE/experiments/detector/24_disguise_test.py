@@ -22,7 +22,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
 from _common import DATA, RESULTS, ROOT, WORK
 
 ap = argparse.ArgumentParser()

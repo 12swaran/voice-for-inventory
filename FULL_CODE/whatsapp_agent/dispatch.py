@@ -3,7 +3,9 @@ follow the same recipient rules and the same records.
 """
 from __future__ import annotations
 
-from whatsapp_agent import briefing_generator as bg, config, data_adapter, database as db
+from whatsapp_agent import briefing_generator as bg
+from whatsapp_agent import config, data_adapter
+from whatsapp_agent import database as db
 from whatsapp_agent.client import Client, WhatsAppError
 from whatsapp_agent.contact_manager import recipient
 from whatsapp_agent.message_handler import deliver_briefing
